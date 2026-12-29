@@ -112,4 +112,7 @@ $$\text{Skor KPI} = \text{clamp}\left(0,\; 100,\; \frac{\sum (\text{Bobot} \time
 - **Tools & MoM A4:** `/tools/whiteboards/*`, `/tools/letterheads/*`, `/tools/meeting-notes/*`, `POST /tools/meeting-notes/{id}/evidence`, `GET /tools/mom/ai-models`, `POST /tools/mom/generate-ai`
 - **Keluhan Pengguna:** `GET/POST /v1/complaints`, `PUT /v1/complaints/{id}/respond`, `DELETE /v1/complaints/{id}`
 - **Kontrol Admin (Log & Backup):** `GET /v1/admin/logs`, `DELETE /v1/admin/logs/prune`, `GET /v1/admin/error-logs`, `GET/POST /v1/admin/backups`, `GET /v1/admin/backups/{filename}/download`, `DELETE /v1/admin/backups/{filename}`
-- **Notifikasi, Pelaporan, Jurnal & Pengumuman:** `/notifications/*`, `GET /statistics`, `GET /exports/tasks`, `GET /exports/kpi`, `/journals/*`, `/announcements/*`
+- **Notifikasi Kotak Masuk (*Inbox*) & Pengumuman Fleksibel:**
+  - Kotak Masuk menampung 10 jenis notifikasi: penugasan tugas, penambahan proyek, `@mention`, komentar, pengajuan review, permintaan revisi, tugas selesai, pengingat tenggat H-1/terlambat (menghormati preferensi `due_reminders` per pengguna), keluhan baru/tanggapan, serta **Pengumuman**.
+  - Pengumuman mendukung target **Semua Pengguna (`all`)** maupun **Penerima Tertentu (`selected`)** melalui tabel `announcement_user`; pengumuman khusus hanya terlihat oleh pembuat, penerima terpilih, dan Admin, serta otomatis mengirim notifikasi Kotak Masuk secara bulk.
+- **Notifikasi, Pelaporan, Jurnal & Pengumuman:** `/notifications/*`, `GET /statistics`, `GET /exports/tasks`, `GET /exports/kpi`, `/journals/*`, `/announcements/*` (`audience_type`: `all` | `selected`, `recipient_ids`, `notify_inbox`)

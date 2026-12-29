@@ -58,7 +58,7 @@ Dirancang untuk pemakaian tim lintas divisi (Executive, Management, IT, HR, Acco
 ### 4. Pelaporan, KPI Korporat, & Ekspor Data
 - **Mesin KPI Korporat:** Menilai kinerja berdasarkan **Bobot Tugas (Poin)**, ketepatan waktu bertingkat (`submitted_at` / `completed_at`), faktor revisi, dan tetap menyimpan histori tugas yang diarsipkan. Tugas aktif yang masih *on-track* tidak memotong skor KPI.
 - **Ekspor Laporan:** Unduh **Daftar Tugas** maupun **Rekap KPI Bulanan** dalam format **CSV (siap buka di Microsoft Excel)** serta fitur **Cetak / Simpan PDF** siap rapat.
-- **Kotak Masuk (*Inbox*) & Pengingat Otomatis:** Notifikasi real-time untuk penugasan, review, revisi, `@mention`, keluhan, serta scheduler otomatis pengingat H-1 dan keterlambatan (`php artisan tasks:send-reminders`).
+- **Kotak Masuk (*Inbox*), Pengumuman Fleksibel, & Pengingat Otomatis:** Notifikasi terpusat untuk penugasan, review, revisi, `@mention`, keluhan, serta **Pengumuman Tim** yang bisa dikirim ke **Semua Pengguna** atau **Penerima Tertentu** saja (otomatis masuk ke tab Pengumuman di Kotak Masuk penerima), ditambah scheduler pengingat H-1 dan keterlambatan (`php artisan tasks:send-reminders`).
 
 ### 5. Tata Kelola Admin, Keamanan, Keluhan, & Personalisasi Pengguna
 - **Matriks Hak Akses Granular (21 Checkbox Permission):** Admin dapat mengatur izin per pengguna secara mendetail dalam 6 kategori (Tugas & Proyek, Analitik KPI, Pengumuman & Keluhan, Tools & AI, Manajemen Pengguna, serta Log & Backup) lengkap dengan preset role.

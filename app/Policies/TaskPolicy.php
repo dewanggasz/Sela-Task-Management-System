@@ -79,7 +79,7 @@ class TaskPolicy
             return true;
         }
 
-        if ($user->role === 'semi_admin') {
+        if ($user->hasPermission('tasks.view_all') || $user->role === 'semi_admin') {
             $ownerRole = $task->user?->role;
             return in_array($ownerRole, ['employee', 'semi_admin']);
         }
@@ -89,7 +89,7 @@ class TaskPolicy
 
     public function create(User $user): bool
     {
-        return true;
+        return $user->hasPermission('tasks.create');
     }
 
     public function update(User $user, Task $task): bool
@@ -111,7 +111,7 @@ class TaskPolicy
             return true;
         }
 
-        if ($user->role === 'semi_admin' && $task->user?->role === 'employee') {
+        if (($user->hasPermission('tasks.edit_all') || $user->role === 'semi_admin') && $task->user?->role !== 'admin') {
             return true;
         }
 
@@ -119,7 +119,7 @@ class TaskPolicy
     }
 
     /**
-     * Hanya Admin, Pembuat Tugas, Project Owner/Admin, atau Semi-Admin (untuk tugas employee)
+     * Hanya Admin, Pembuat Tugas, Project Owner/Admin, atau pengguna dengan izin edit_all (untuk tugas non-admin)
      * yang boleh mengubah Tenggat (due_date), Tanggal Mulai (start_date), Bobot Tugas (story_points),
      * dan pengaturan wajib approval — mencegah manipulasi KPI oleh PIC.
      */
@@ -133,7 +133,7 @@ class TaskPolicy
             return true;
         }
 
-        if ($user->role === 'semi_admin' && $task->user?->role === 'employee') {
+        if (($user->hasPermission('tasks.edit_all') || $user->role === 'semi_admin') && $task->user?->role !== 'admin') {
             return true;
         }
 
@@ -145,7 +145,11 @@ class TaskPolicy
      */
     public function approve(User $user, Task $task): bool
     {
-        return $this->manageSchedule($user, $task);
+        if ($this->manageSchedule($user, $task)) {
+            return true;
+        }
+
+        return $user->hasPermission('tasks.approve_review') && $task->user?->role !== 'admin';
     }
 
     public function comment(User $user, Task $task): bool
@@ -184,7 +188,7 @@ class TaskPolicy
             return true;
         }
 
-        if ($user->role === 'semi_admin' && $task->user?->role === 'employee') {
+        if (($user->hasPermission('tasks.delete') || $user->role === 'semi_admin') && $task->user?->role !== 'admin') {
             return true;
         }
 

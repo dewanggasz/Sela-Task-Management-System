@@ -77,6 +77,9 @@ class ProjectController extends Controller
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
+        if (!$user->hasPermission('projects.manage')) {
+            abort(403, 'Anda tidak memiliki izin untuk membuat proyek baru.');
+        }
 
         $validated = $request->validate([
             'name' => 'required|string|max:120',

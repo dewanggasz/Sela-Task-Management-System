@@ -31,7 +31,7 @@ class TaskController extends Controller
             return;
         }
 
-        if ($user->role === 'semi_admin') {
+        if ($user->hasPermission('tasks.view_all') || $user->role === 'semi_admin') {
             $query->where(function (Builder $q) use ($user) {
                 $q->where('user_id', $user->id)
                   ->orWhere('assignee_id', $user->id)
@@ -154,7 +154,7 @@ class TaskController extends Controller
         }
 
         $selectedUserId = $request->input('user_id');
-        if ($user->hasAdminPrivileges() && $selectedUserId && $selectedUserId !== 'all') {
+        if (($user->hasPermission('tasks.view_all') || $user->hasAdminPrivileges()) && $selectedUserId && $selectedUserId !== 'all') {
             $query->where(function (Builder $q) use ($selectedUserId) {
                 $q->where('assignee_id', $selectedUserId)
                   ->orWhere('user_id', $selectedUserId)
@@ -377,7 +377,7 @@ class TaskController extends Controller
         $this->applyCommonFilters($query, $request, $user);
 
         $selectedUserId = $request->input('user_id');
-        $isFilteringByUser = $user->hasAdminPrivileges() && $selectedUserId && $selectedUserId !== 'all';
+        $isFilteringByUser = ($user->hasPermission('tasks.view_all') || $user->hasAdminPrivileges()) && $selectedUserId && $selectedUserId !== 'all';
 
         if (!$isFilteringByUser) {
             $query->whereNull('parent_task_id');

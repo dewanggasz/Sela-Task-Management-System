@@ -18,15 +18,19 @@ class SendTaskDeadlineReminders extends Command
         $sent = 0;
 
         // 1. Tugas mendekati tenggat dalam 24 jam ke depan
-        $dueSoonTasks = Task::whereNull('archived_at')
+        $dueSoonTasks = Task::with(['assignee:id,preferences', 'user:id,preferences'])
+            ->whereNull('archived_at')
             ->whereNotIn('status', ['completed', 'cancelled'])
             ->whereNotNull('due_date')
             ->whereBetween('due_date', [$now, $in24Hours])
             ->get();
 
         foreach ($dueSoonTasks as $task) {
-            $recipientId = $task->assignee_id ?? $task->user_id;
-            if (!$recipientId) continue;
+            $recipient = $task->assignee ?? $task->user;
+            if (!$recipient || !($recipient->resolvedPreferences()['due_reminders'] ?? true)) {
+                continue;
+            }
+            $recipientId = $recipient->id;
 
             $alreadySentToday = AppNotification::where('user_id', $recipientId)
                 ->where('task_id', $task->id)
@@ -48,15 +52,19 @@ class SendTaskDeadlineReminders extends Command
         }
 
         // 2. Tugas yang sudah melewati tenggat (maksimal 1 pengingat per hari per tugas)
-        $overdueTasks = Task::whereNull('archived_at')
+        $overdueTasks = Task::with(['assignee:id,preferences', 'user:id,preferences'])
+            ->whereNull('archived_at')
             ->whereNotIn('status', ['completed', 'cancelled'])
             ->whereNotNull('due_date')
             ->where('due_date', '<', $now)
             ->get();
 
         foreach ($overdueTasks as $task) {
-            $recipientId = $task->assignee_id ?? $task->user_id;
-            if (!$recipientId) continue;
+            $recipient = $task->assignee ?? $task->user;
+            if (!$recipient || !($recipient->resolvedPreferences()['due_reminders'] ?? true)) {
+                continue;
+            }
+            $recipientId = $recipient->id;
 
             $alreadySentToday = AppNotification::where('user_id', $recipientId)
                 ->where('task_id', $task->id)

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Announcement extends Model
 {
@@ -17,6 +18,7 @@ class Announcement extends Model
         'start_date',
         'end_date',
         'color',
+        'audience_type',
     ];
 
     protected $casts = [
@@ -24,11 +26,13 @@ class Announcement extends Model
         'end_date' => 'date',
     ];
 
-    /**
-     * Mendapatkan pengguna yang membuat pengumuman ini.
-     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function recipients(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'announcement_user')->withTimestamps();
     }
 }

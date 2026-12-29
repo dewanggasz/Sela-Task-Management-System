@@ -17,6 +17,7 @@ import {
   exportTasksCsv,
   toggleProjectFavorite,
 } from "../services/api"
+import { hasPermission, loadCachedPreferences } from "../utils/userPreferences"
 import {
   DndContext,
   closestCenter,
@@ -84,7 +85,7 @@ const canModifyTask = (task, currentUser) => {
   if (!currentUser || !task) return false
   if (currentUser.role === "admin") return true
   if (task.user?.id === currentUser.id || task.assignee_id === currentUser.id) return true
-  if (currentUser.role === "semi_admin" && task.user?.role === "employee") return true
+  if ((hasPermission(currentUser, "tasks.edit_all") || currentUser.role === "semi_admin") && task.user?.role !== "admin") return true
   return (task.collaborators || []).some((c) => c.id === currentUser.id && c.permission === "edit")
 }
 
@@ -731,7 +732,9 @@ export default function TasksPage({
   onEditProject,
   onRefreshProjects,
 }) {
-  const [viewMode, setViewMode] = useState("board") // 'list' | 'board' | 'timeline' | 'calendar'
+  const [viewMode, setViewMode] = useState(
+    () => currentUser?.preferences?.default_task_view || loadCachedPreferences().default_task_view || "board"
+  ) // 'list' | 'board' | 'timeline' | 'calendar'
   const [sections, setSections] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")

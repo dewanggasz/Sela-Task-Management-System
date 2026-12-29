@@ -4,17 +4,21 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use App\Models\AppNotification;
+use App\Models\User;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
-use Illuminate\Support\Carbon; // <-- 1. Tambahkan Carbon (Best practice)
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class AnnouncementController extends Controller
 {
     use AuthorizesRequests;
 
     /**
-     * Tampilkan daftar pengumuman (difilter berdasarkan bulan/tahun).
+     * Tampilkan daftar pengumuman (difilter bulan/tahun & hak visibilitas penerima).
      */
     public function index(Request $request)
     {
@@ -23,32 +27,42 @@ class AnnouncementController extends Controller
             'month' => 'required|integer|min:1|max:12',
         ]);
 
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
         $year = (int) $validated['year'];
         $month = (int) $validated['month'];
 
         $startDate = Carbon::create($year, $month, 1)->startOfMonth()->subDays(7);
         $endDate = Carbon::create($year, $month, 1)->endOfMonth()->addDays(7);
 
-        $announcements = Announcement::with('user:id,name,profile_photo_path')
+        $query = Announcement::with([
+            'user:id,name,profile_photo_path',
+            'recipients:id,name,division',
+        ])
             ->where(function ($query) use ($startDate, $endDate) {
-                // 1. Event yang dimulai di dalam rentang
                 $query->whereBetween('start_date', [$startDate, $endDate])
-                      // 2. Event yang berakhir di dalam rentang
-                      ->orWhereBetween('end_date', [$startDate, $endDate])
-                      // 3. Event yang mencakup keseluruhan rentang (dimulai sebelum, berakhir setelah)
-                      ->orWhere(function ($q) use ($startDate, $endDate) {
-                          $q->where('start_date', '<', $startDate)
+                    ->orWhereBetween('end_date', [$startDate, $endDate])
+                    ->orWhere(function ($q) use ($startDate, $endDate) {
+                        $q->where('start_date', '<', $startDate)
                             ->where('end_date', '>', $endDate);
-                      });
-            })
-            ->orderBy('start_date')
-            ->get();
+                    });
+            });
 
-        return response()->json($announcements);
+        // Filter visibilitas: Admin melihat semua; pengguna lain melihat pengumuman umum, buatannya sendiri, atau yang ditujukan padanya
+        if (!$user->isAdmin()) {
+            $query->where(function ($q) use ($user) {
+                $q->where('audience_type', 'all')
+                    ->orWhereNull('audience_type')
+                    ->orWhere('user_id', $user->id)
+                    ->orWhereHas('recipients', fn($r) => $r->where('users.id', $user->id));
+            });
+        }
+
+        return response()->json($query->orderBy('start_date')->get());
     }
 
     /**
-     * Simpan pengumuman baru.
+     * Simpan pengumuman baru + kirim notifikasi ke Kotak Masuk penerima.
      */
     public function store(Request $request)
     {
@@ -56,24 +70,53 @@ class AnnouncementController extends Controller
 
         $validated = $request->validate([
             'title' => 'required|string|max:255',
-            'content' => 'nullable|string',
+            'content' => 'nullable|string|max:5000',
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
-            'color' => 'nullable|string|max:7', // e.g., #RRGGBB
+            'color' => 'nullable|string|max:7',
+            'audience_type' => ['sometimes', Rule::in(['all', 'selected'])],
+            'recipient_ids' => ['required_if:audience_type,selected', 'array'],
+            'recipient_ids.*' => ['integer', 'exists:users,id'],
+            'notify_inbox' => ['sometimes', 'boolean'],
         ]);
 
-        // --- PERBAIKAN: Mengikuti pola TaskController.php ---
-        
-        // 1. Dapatkan instance User (seperti di TaskController)
         /** @var \App\Models\User $user */
         $user = Auth::user();
-        
-        // 2. Buat melalui relasi (seperti di TaskController)
-        $announcement = $user->announcements()->create($validated);
-        // --- AKHIR PERBAIKAN ---
+        $audienceType = $validated['audience_type'] ?? 'all';
+        $notifyInbox = $request->has('notify_inbox') ? $request->boolean('notify_inbox') : true;
 
-        // 3. Load relasi user secara manual (karena $user->announcements() tidak otomatis me-load-nya)
-        return response()->json($announcement->load('user:id,name,profile_photo_path'), 201);
+        $announcement = $user->announcements()->create([
+            'title' => trim($validated['title']),
+            'content' => $validated['content'] ?? null,
+            'start_date' => $validated['start_date'],
+            'end_date' => $validated['end_date'],
+            'color' => $validated['color'] ?? '#1F4D3A',
+            'audience_type' => $audienceType,
+        ]);
+
+        $recipientIds = [];
+        if ($audienceType === 'selected') {
+            $recipientIds = collect($validated['recipient_ids'] ?? [])
+                ->map(fn($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+            $announcement->recipients()->sync($recipientIds);
+        }
+
+        // Kirim notifikasi Kotak Masuk secara bulk (1 query, tanpa N+1)
+        if ($notifyInbox) {
+            $targetIds = $audienceType === 'all'
+                ? User::where('id', '!=', $user->id)->pluck('id')->all()
+                : array_values(array_filter($recipientIds, fn($id) => $id !== (int) $user->id));
+
+            $this->dispatchInboxNotifications($announcement, $user, $targetIds);
+        }
+
+        return response()->json(
+            $announcement->load(['user:id,name,profile_photo_path', 'recipients:id,name,division']),
+            201
+        );
     }
 
     /**
@@ -81,33 +124,74 @@ class AnnouncementController extends Controller
      */
     public function show(Announcement $announcement)
     {
-        // Policy akan otomatis berjalan (jika Anda mendaftarkannya)
-        // tapi kita bisa membuatnya eksplisit jika 'view' policy ada
-        // $this->authorize('view', $announcement); 
-        
-        // Untuk saat ini, kita izinkan siapa saja melihat detail
-        return response()->json($announcement->load('user:id,name,profile_photo_path'));
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        if (
+            !$user->isAdmin() &&
+            $announcement->audience_type === 'selected' &&
+            $announcement->user_id !== $user->id &&
+            !$announcement->recipients()->where('users.id', $user->id)->exists()
+        ) {
+            abort(403, 'Anda tidak memiliki akses ke pengumuman ini.');
+        }
+
+        return response()->json(
+            $announcement->load(['user:id,name,profile_photo_path', 'recipients:id,name,division'])
+        );
     }
 
     /**
-     * Perbarui pengumuman.
+     * Perbarui pengumuman dan daftar penerima.
      */
     public function update(Request $request, Announcement $announcement)
     {
-        // Ini akan memanggil AnnouncementPolicy@update
         $this->authorize('update', $announcement);
 
         $validated = $request->validate([
             'title' => 'required|string|max:255',
-            'content' => 'nullable|string',
+            'content' => 'nullable|string|max:5000',
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
             'color' => 'nullable|string|max:7',
+            'audience_type' => ['sometimes', Rule::in(['all', 'selected'])],
+            'recipient_ids' => ['required_if:audience_type,selected', 'array'],
+            'recipient_ids.*' => ['integer', 'exists:users,id'],
+            'notify_inbox' => ['sometimes', 'boolean'],
         ]);
 
-        $announcement->update($validated);
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $audienceType = $validated['audience_type'] ?? $announcement->audience_type ?? 'all';
+        $previousRecipientIds = $announcement->recipients()->pluck('users.id')->all();
 
-        return response()->json($announcement->load('user:id,name,profile_photo_path'));
+        $announcement->update([
+            'title' => trim($validated['title']),
+            'content' => $validated['content'] ?? null,
+            'start_date' => $validated['start_date'],
+            'end_date' => $validated['end_date'],
+            'color' => $validated['color'] ?? $announcement->color,
+            'audience_type' => $audienceType,
+        ]);
+
+        if ($audienceType === 'selected') {
+            $newIds = collect($validated['recipient_ids'] ?? [])
+                ->map(fn($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+            $announcement->recipients()->sync($newIds);
+
+            if ($request->boolean('notify_inbox')) {
+                $addedIds = array_values(array_diff($newIds, $previousRecipientIds, [(int) $user->id]));
+                $this->dispatchInboxNotifications($announcement, $user, $addedIds);
+            }
+        } else {
+            $announcement->recipients()->detach();
+        }
+
+        return response()->json(
+            $announcement->fresh()->load(['user:id,name,profile_photo_path', 'recipients:id,name,division'])
+        );
     }
 
     /**
@@ -115,11 +199,46 @@ class AnnouncementController extends Controller
      */
     public function destroy(Announcement $announcement)
     {
-        // Ini akan memanggil AnnouncementPolicy@delete
         $this->authorize('delete', $announcement);
-
         $announcement->delete();
 
-        return response()->noContent(); // HTTP 204
+        return response()->noContent();
+    }
+
+    private function dispatchInboxNotifications(Announcement $announcement, User $actor, array $targetUserIds): void
+    {
+        if (empty($targetUserIds)) {
+            return;
+        }
+
+        $now = now();
+        $dateRange = $announcement->start_date?->format('d M Y');
+        if ($announcement->end_date && !$announcement->end_date->isSameDay($announcement->start_date)) {
+            $dateRange .= ' - ' . $announcement->end_date->format('d M Y');
+        }
+
+        $snippet = $announcement->content
+            ? Str::limit(trim($announcement->content), 140)
+            : "Jadwal: {$dateRange}";
+
+        $scopeLabel = $announcement->audience_type === 'selected' ? 'Pengumuman Khusus' : 'Pengumuman Baru';
+
+        $rows = [];
+        foreach ($targetUserIds as $uid) {
+            $rows[] = [
+                'user_id' => (int) $uid,
+                'actor_id' => $actor->id,
+                'type' => 'announcement',
+                'title' => "{$scopeLabel}: {$announcement->title}",
+                'message' => "{$actor->name} membagikan pengumuman ({$dateRange}). {$snippet}",
+                'task_id' => null,
+                'project_id' => null,
+                'read_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+
+        AppNotification::insert($rows);
     }
 }

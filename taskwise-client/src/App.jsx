@@ -36,6 +36,7 @@ const getInitialPage = () => {
 function App() {
   const [token, setToken] = useState(localStorage.getItem("authToken"))
   const [activePage, setActivePage] = useState(getInitialPage())
+  const [applyStartPageOnLoad, setApplyStartPageOnLoad] = useState(false)
   const [selectedProjectId, setSelectedProjectId] = useState(localStorage.getItem("selectedProjectId") || "")
   const [currentUser, setCurrentUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
@@ -97,6 +98,10 @@ function App() {
       setCurrentUser(userData)
       if (userData?.preferences) {
         applyUserPreferences(userData.preferences)
+        if (applyStartPageOnLoad && userData.preferences.start_page) {
+          setActivePage(userData.preferences.start_page)
+          setApplyStartPageOnLoad(false)
+        }
       }
     } catch {
       clearSession()
@@ -150,6 +155,7 @@ function App() {
 
   const handleLoginSuccess = (newToken) => {
     localStorage.setItem("authToken", newToken)
+    setApplyStartPageOnLoad(true)
     setToken(newToken)
     setActivePage("home")
   }
@@ -248,6 +254,7 @@ function App() {
         {activePage === "inbox" && (
           <InboxPage
             onOpenTask={handleOpenTaskFromInbox}
+            onNavigate={setActivePage}
             onUnreadChanged={setUnreadCount}
           />
         )}
@@ -290,7 +297,7 @@ function App() {
 
         {activePage === "announcements" && (
           <div className="p-5 sm:p-6 max-w-7xl mx-auto h-full">
-            <AnnouncementPage currentUser={currentUser} />
+            <AnnouncementPage currentUser={currentUser} users={users} />
           </div>
         )}
 

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import { getTasks, postTaskUpdate } from "../../services/api"
+import { loadCachedPreferences } from "../../utils/userPreferences"
 import {
   Play,
   Pause,
@@ -115,7 +116,9 @@ export default function TaskTimerTool() {
   const [elapsedSec, setElapsedSec] = useState(init?.elapsedSec || 0)
   const [customMinutes, setCustomMinutes] = useState(init?.customMinutes || "25")
   const [isRunning, setIsRunning] = useState(init?.isRunning || false)
-  const [soundEnabled, setSoundEnabled] = useState(init ? init.soundEnabled : true)
+  const [soundEnabled, setSoundEnabled] = useState(() =>
+    init ? init.soundEnabled : loadCachedPreferences().timer_sound !== false
+  )
   const [isFullscreen, setIsFullscreen] = useState(false)
 
   // Sela task linking

@@ -77,6 +77,8 @@ export default function SelaLayout({
     { id: "inbox", label: "Kotak Masuk", icon: Inbox, badge: unreadCount },
   ]
 
+  const canCreateTask = hasPermission(currentUser, "tasks.create")
+  const canManageProjects = hasPermission(currentUser, "projects.manage")
   const canAccessTools = hasPermission(currentUser, "tools.access")
   const canViewStats = hasPermission(currentUser, "analytics.view_own") || hasPermission(currentUser, "analytics.view_all_users")
   const canViewUsers = hasPermission(currentUser, "users.view") || currentUser?.role === "admin" || currentUser?.role === "semi_admin"
@@ -136,21 +138,23 @@ export default function SelaLayout({
       </div>
 
       {/* Warm Cream + Soft Peach Quick Create Button */}
-      <div className="px-3 pt-3 pb-2 flex-shrink-0">
-        <button
-          type="button"
-          onClick={() => {
-            setMobileMenuOpen(false)
-            onQuickCreateTask()
-          }}
-          className="w-full h-9 px-3 rounded-full bg-[#285E48] hover:bg-[#2E6B52] border border-[#3B775E] text-[13px] font-semibold text-[#F7F5EF] flex items-center gap-2.5 transition-colors"
-        >
-          <span className="w-5 h-5 rounded-full bg-[#F7B896] text-[#202B28] flex items-center justify-center flex-shrink-0">
-            <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
-          </span>
-          <span>Buat Tugas</span>
-        </button>
-      </div>
+      {canCreateTask && (
+        <div className="px-3 pt-3 pb-2 flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false)
+              onQuickCreateTask()
+            }}
+            className="w-full h-9 px-3 rounded-full bg-[#285E48] hover:bg-[#2E6B52] border border-[#3B775E] text-[13px] font-semibold text-[#F7F5EF] flex items-center gap-2.5 transition-colors"
+          >
+            <span className="w-5 h-5 rounded-full bg-[#F7B896] text-[#202B28] flex items-center justify-center flex-shrink-0">
+              <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
+            </span>
+            <span>Buat Tugas</span>
+          </button>
+        </div>
+      )}
 
       {/* Scrollable Navigation */}
       <div className="flex-1 overflow-y-auto sidebar-scrollbar px-2.5 py-1 space-y-4">
@@ -265,18 +269,20 @@ export default function SelaLayout({
               {projectsExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
               <span>Proyek</span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMobileMenuOpen(false)
-                onOpenNewProject()
-              }}
-              aria-label="Buat proyek baru"
-              title="Buat proyek baru"
-              className="p-1 rounded text-[#A7C4B2] hover:text-[#F7F5EF] hover:bg-[#285E48]"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
+            {canManageProjects && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false)
+                  onOpenNewProject()
+                }}
+                aria-label="Buat proyek baru"
+                title="Buat proyek baru"
+                className="p-1 rounded text-[#A7C4B2] hover:text-[#F7F5EF] hover:bg-[#285E48]"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           {projectsExpanded && (

@@ -283,8 +283,8 @@ const GUIDE_SECTIONS = [
         body: "Gunakan menu Jurnal Harian untuk memilih mood kerja harian dan menulis catatan pribadi per tanggal. Rata-rata mood otomatis dirangkum secara agregat pada grafik Pelaporan.",
       },
       {
-        heading: "Pengumuman & Jadwal Tim",
-        body: "Klik tanggal pada kalender Pengumuman untuk membuat agenda rapat, deadline rilis, atau pengumuman bersama yang dapat dilihat seluruh tim sesuai izin akses.",
+        heading: "Pengumuman & Jadwal Tim (Semua Pengguna atau Penerima Tertentu)",
+        body: "Klik tanggal pada kalender Pengumuman untuk membuat agenda rapat atau pengumuman baru. Pembuat dapat memilih membagikan ke Semua Pengguna maupun ke pengguna tertentu saja, dan penerima otomatis menerima notifikasi di Kotak Masuk.",
       },
     ],
   },

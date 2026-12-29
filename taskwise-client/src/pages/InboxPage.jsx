@@ -14,12 +14,19 @@ import {
   RotateCcw,
   Clock,
   AlertTriangle,
+  Megaphone,
+  MessageSquareWarning,
 } from "lucide-react"
 
 const typeIcon = (type) => {
   switch (type) {
     case "mention":
       return <AtSign className="w-4 h-4 text-[#1F4D3A]" />
+    case "announcement":
+      return <Megaphone className="w-4 h-4 text-[#1F4D3A]" />
+    case "complaint_new":
+    case "complaint_updated":
+      return <MessageSquareWarning className="w-4 h-4 text-[#9A3412]" />
     case "task_completed":
       return <CheckCircle2 className="w-4 h-4 text-[#1F4D3A]" />
     case "project_added":
@@ -39,10 +46,10 @@ const typeIcon = (type) => {
   }
 }
 
-export default function InboxPage({ onOpenTask, onUnreadChanged }) {
+export default function InboxPage({ onOpenTask, onNavigate, onUnreadChanged }) {
   const [notifications, setNotifications] = useState([])
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState("all") // all | unread | mention
+  const [tab, setTab] = useState("all") // all | unread | mention | announcement
 
   const fetchInbox = useCallback(async () => {
     setLoading(true)
@@ -76,6 +83,10 @@ export default function InboxPage({ onOpenTask, onUnreadChanged }) {
     }
     if (notif.task_id && onOpenTask) {
       onOpenTask(notif.task_id)
+    } else if (notif.type === "announcement" && onNavigate) {
+      onNavigate("announcements")
+    } else if ((notif.type === "complaint_new" || notif.type === "complaint_updated") && onNavigate) {
+      onNavigate("complaints")
     }
   }
 
@@ -92,10 +103,12 @@ export default function InboxPage({ onOpenTask, onUnreadChanged }) {
   const filtered = notifications.filter((n) => {
     if (tab === "unread") return !n.read_at
     if (tab === "mention") return n.type === "mention"
+    if (tab === "announcement") return n.type === "announcement"
     return true
   })
 
   const unreadCount = notifications.filter((n) => !n.read_at).length
+  const announcementCount = notifications.filter((n) => n.type === "announcement").length
 
   const formatTime = (iso) => {
     if (!iso) return ""
@@ -105,12 +118,12 @@ export default function InboxPage({ onOpenTask, onUnreadChanged }) {
 
   return (
     <div className="h-full flex flex-col bg-white">
-      {/* Asana Flat White Header + Underline Tabs */}
-      <div className="px-6 pt-5 border-b border-[#edeae9] bg-white">
+      {/* Header + Underline Tabs */}
+      <div className="px-6 pt-5 border-b border-[#E5E1D6] bg-white">
         <div className="flex items-center justify-between gap-4 mb-3">
           <div className="flex items-center gap-2.5">
-            <Inbox className="w-5 h-5 text-[#1e1f21]" aria-hidden="true" />
-            <h1 className="text-xl font-semibold text-[#1e1f21] tracking-tight">Kotak Masuk</h1>
+            <Inbox className="w-5 h-5 text-[#1F4D3A]" aria-hidden="true" />
+            <h1 className="text-xl font-semibold text-[#202B28] tracking-tight">Kotak Masuk</h1>
             {unreadCount > 0 && (
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F7B896] text-[#202B28]">
                 {unreadCount} baru
@@ -121,18 +134,19 @@ export default function InboxPage({ onOpenTask, onUnreadChanged }) {
             <button
               type="button"
               onClick={handleMarkAll}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#e5e2e1] bg-white hover:bg-[#f5f3f3] text-xs font-medium text-[#1e1f21]"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#E5E1D6] bg-white hover:bg-[#F7F5EF] text-xs font-medium text-[#202B28]"
             >
-              <CheckCheck className="w-3.5 h-3.5 text-[#4573d2]" />
+              <CheckCheck className="w-3.5 h-3.5 text-[#1F4D3A]" />
               Tandai semua dibaca
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-6" role="tablist">
+        <div className="flex items-center gap-6 overflow-x-auto" role="tablist">
           {[
-            { id: "all", label: "Aktivitas" },
+            { id: "all", label: "Semua Aktivitas" },
             { id: "unread", label: `Belum Dibaca (${unreadCount})` },
+            { id: "announcement", label: `Pengumuman (${announcementCount})` },
             { id: "mention", label: "Mention (@)" },
           ].map((t) => {
             const active = tab === t.id
@@ -143,7 +157,7 @@ export default function InboxPage({ onOpenTask, onUnreadChanged }) {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setTab(t.id)}
-                className={`pb-2.5 text-[13px] font-semibold border-b-2 transition-colors ${
+                className={`pb-2.5 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-colors ${
                   active
                     ? "border-[#1F4D3A] text-[#1F4D3A]"
                     : "border-transparent text-[#5A6863] hover:text-[#202B28]"
@@ -157,17 +171,17 @@ export default function InboxPage({ onOpenTask, onUnreadChanged }) {
       </div>
 
       {/* Inbox Feed */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-[#edeae9]">
+      <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-[#EFECE3]">
         {loading ? (
           <div className="py-16 flex items-center justify-center">
             <SelaLoader size={64} variant="light" mode="loader" label="Memuat kotak masuk..." />
           </div>
         ) : filtered.length === 0 ? (
           <div className="py-20 text-center">
-            <Inbox className="w-9 h-9 text-[#cfcbca] mx-auto mb-3" />
-            <p className="text-sm font-semibold text-[#1e1f21]">Kotak masuk bersih</p>
-            <p className="text-xs text-[#6d6e6f] mt-1">
-              Penugasan baru, komentar, dan @mention dari tim akan muncul di sini.
+            <Inbox className="w-9 h-9 text-[#CFC9BA] mx-auto mb-3" />
+            <p className="text-sm font-semibold text-[#202B28]">Kotak masuk bersih</p>
+            <p className="text-xs text-[#5A6863] mt-1">
+              Penugasan baru, pengumuman, komentar, @mention, review, dan keluhan akan muncul di sini.
             </p>
           </div>
         ) : (
@@ -195,6 +209,16 @@ export default function InboxPage({ onOpenTask, onUnreadChanged }) {
                 {n.task_id && (
                   <span className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#1F4D3A]">
                     Buka detail tugas <ExternalLink className="w-3 h-3" />
+                  </span>
+                )}
+                {n.type === "announcement" && (
+                  <span className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#1F4D3A]">
+                    Buka kalender pengumuman <ExternalLink className="w-3 h-3" />
+                  </span>
+                )}
+                {(n.type === "complaint_new" || n.type === "complaint_updated") && (
+                  <span className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#1F4D3A]">
+                    Buka halaman keluhan <ExternalLink className="w-3 h-3" />
                   </span>
                 )}
               </div>

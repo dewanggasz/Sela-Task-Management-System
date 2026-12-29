@@ -489,7 +489,7 @@ export default function MomA4Preview({
                     style={{ maxHeight: `${maxHeightMm}mm` }}
                     className="w-full object-contain mx-auto rounded"
                   />
-                  {img.caption && (
+                  {img.show_caption !== false && img.caption && img.caption.trim() !== "" && (
                     <figcaption className="text-center text-[10.5px] text-[#5A6863] mt-1.5 pb-0.5">
                       {img.caption}
                     </figcaption>

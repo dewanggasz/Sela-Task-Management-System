@@ -18,6 +18,9 @@ class UserResource extends JsonResource
             'role' => $this->role,
             'jabatan' => $this->jabatan,
             'division' => $this->division,
+            'permissions' => $this->resolvedPermissions(),
+            'has_custom_permissions' => is_array($this->permissions) && count($this->permissions) > 0,
+            'preferences' => $this->resolvedPreferences(),
         ];
     }
 }

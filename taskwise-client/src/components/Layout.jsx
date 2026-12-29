@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react"
 import { SelaWordmark } from "./SelaLogo"
+import { hasPermission } from "../utils/userPreferences"
 import {
   Menu,
   LogOut,
@@ -23,6 +24,9 @@ import {
   Star,
   Layers,
   Wrench,
+  MessageSquareWarning,
+  DatabaseBackup,
+  SlidersHorizontal,
 } from "lucide-react"
 
 export default function SelaLayout({
@@ -73,11 +77,21 @@ export default function SelaLayout({
     { id: "inbox", label: "Kotak Masuk", icon: Inbox, badge: unreadCount },
   ]
 
+  const canAccessTools = hasPermission(currentUser, "tools.access")
+  const canViewStats = hasPermission(currentUser, "analytics.view_own") || hasPermission(currentUser, "analytics.view_all_users")
+  const canViewUsers = hasPermission(currentUser, "users.view") || currentUser?.role === "admin" || currentUser?.role === "semi_admin"
+  const canViewSystemAdmin =
+    currentUser?.role === "admin" ||
+    hasPermission(currentUser, "system.view_logs") ||
+    hasPermission(currentUser, "system.manage_backups")
+
   const insightNav = [
-    { id: "tools", label: "Tools", icon: Wrench },
-    { id: "statistics", label: "Pelaporan & KPI", icon: BarChart3 },
+    ...(canAccessTools ? [{ id: "tools", label: "Tools", icon: Wrench }] : []),
+    ...(canViewStats ? [{ id: "statistics", label: "Pelaporan & KPI", icon: BarChart3 }] : []),
     { id: "journal", label: "Jurnal Harian", icon: BookOpen },
     { id: "announcements", label: "Pengumuman", icon: CalendarDays },
+    { id: "complaints", label: "Pengajuan Keluhan", icon: MessageSquareWarning },
+    { id: "settings", label: "Pengaturan", icon: SlidersHorizontal },
     { id: "guide", label: "Panduan Penggunaan", icon: HelpCircle },
   ]
 
@@ -199,7 +213,7 @@ export default function SelaLayout({
             )
           })}
 
-          {(currentUser?.role === "admin" || currentUser?.role === "semi_admin") && (
+          {canViewUsers && (
             <button
               type="button"
               onClick={() => handleNavClick("userManagement")}
@@ -216,6 +230,26 @@ export default function SelaLayout({
                 aria-hidden="true"
               />
               <span className="truncate">Tim & Pengguna</span>
+            </button>
+          )}
+
+          {canViewSystemAdmin && (
+            <button
+              type="button"
+              onClick={() => handleNavClick("adminControl")}
+              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors ${
+                activePage === "adminControl"
+                  ? "bg-[#2E6B52] text-[#F7F5EF]"
+                  : "text-[#DCE9E1] hover:bg-[#285E48] hover:text-[#F7F5EF]"
+              }`}
+            >
+              <DatabaseBackup
+                className={`w-4 h-4 flex-shrink-0 ${
+                  activePage === "adminControl" ? "text-[#F7F5EF]" : "text-[#A7C4B2]"
+                }`}
+                aria-hidden="true"
+              />
+              <span className="truncate">Log & Backup Sistem</span>
             </button>
           )}
         </div>
@@ -433,7 +467,18 @@ export default function SelaLayout({
                       className="w-full text-left flex items-center gap-2 px-3.5 py-2 text-[13px] text-[#202B28] hover:bg-[#F7F5EF]"
                     >
                       <User className="w-4 h-4 text-[#5A6863]" />
-                      Pengaturan Profil
+                      Profil & Avatar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false)
+                        setActivePage("settings")
+                      }}
+                      className="w-full text-left flex items-center gap-2 px-3.5 py-2 text-[13px] text-[#202B28] hover:bg-[#F7F5EF]"
+                    >
+                      <SlidersHorizontal className="w-4 h-4 text-[#5A6863]" />
+                      Pengaturan & Tema
                     </button>
                     <button
                       type="button"

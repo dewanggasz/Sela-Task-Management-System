@@ -110,6 +110,9 @@ class WorkspaceToolController extends Controller
 
     public function storeLetterhead(Request $request, SecureUploadService $uploadService)
     {
+        if (!$request->user()?->hasPermission('tools.letterhead_manage')) {
+            abort(403, 'Anda tidak memiliki izin untuk mengunggah Kop Surat A4 perusahaan.');
+        }
         $validated = $request->validate([
             'name' => 'required|string|max:120',
             'mode' => ['required', Rule::in(['full_page', 'header_footer'])],
@@ -163,6 +166,9 @@ class WorkspaceToolController extends Controller
 
     public function updateLetterhead(Request $request, MomLetterhead $letterhead, SecureUploadService $uploadService)
     {
+        if (!$request->user()?->hasPermission('tools.letterhead_manage')) {
+            abort(403, 'Anda tidak memiliki izin untuk mengubah Kop Surat A4 perusahaan.');
+        }
         $validated = $request->validate([
             'name' => 'sometimes|required|string|max:120',
             'mode' => ['sometimes', Rule::in(['full_page', 'header_footer'])],
@@ -345,11 +351,13 @@ class WorkspaceToolController extends Controller
 
         $path = $uploadService->storeSafeImage($request->file('image'), 'mom-evidence', 2400);
         $images = $meetingNote->evidence_images ?? [];
+        $caption = trim((string) $request->input('caption', ''));
         $newItem = [
             'id' => (string) Str::uuid(),
             'path' => $path,
             'url' => SecureUploadService::publicUrl($path),
-            'caption' => trim((string) $request->input('caption', '')),
+            'caption' => $caption,
+            'show_caption' => $caption !== '',
             'scale' => 100,
         ];
         $images[] = $newItem;
@@ -442,6 +450,10 @@ class WorkspaceToolController extends Controller
                 'source' => 'offline_formatter',
                 'data' => $this->offlineSmartFormat($rawNotes, $validated, $users),
             ]);
+        }
+
+        if (!$request->user()?->hasPermission('tools.ai_assistant')) {
+            abort(403, 'Akun Anda tidak memiliki akses ke Asisten AI. Silakan gunakan tombol Format Otomatis.');
         }
 
         $baseUrl = config('services.ai_router.base_url');

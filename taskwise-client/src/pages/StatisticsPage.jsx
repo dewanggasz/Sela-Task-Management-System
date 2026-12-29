@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react"
 import gsap from "gsap"
 import SelaLoader from "../components/SelaLoader"
 import { getStatistics, getUsers, exportKpiCsv } from "../services/api"
+import { hasPermission } from "../utils/userPreferences"
 import { CheckCircle2, PlayCircle, PlusCircle, AlertTriangle, Users, Smile, Award, Download, Printer } from "lucide-react"
 import {
   BarChart,
@@ -113,14 +114,15 @@ export default function StatisticsPage({ currentUser }) {
   })
 
   const pageRef = useRef(null)
+  const canViewAllUsers = hasPermission(currentUser, "analytics.view_all_users")
 
   useEffect(() => {
-    if (currentUser?.role === "admin" || currentUser?.role === "semi_admin") {
+    if (canViewAllUsers) {
       getUsers({ for_stats: 1 })
         .then((res) => setUsers(res.data.data || []))
         .catch(console.error)
     }
-  }, [currentUser])
+  }, [canViewAllUsers])
 
   useEffect(() => {
     let active = true
@@ -133,7 +135,7 @@ export default function StatisticsPage({ currentUser }) {
           params.start_date = customRange.start_date
           params.end_date = customRange.end_date
         }
-        if ((currentUser?.role === "admin" || currentUser?.role === "semi_admin") && selectedUserId) {
+        if (canViewAllUsers && selectedUserId) {
           params.user_id = selectedUserId
         }
         const res = await getStatistics(params)
@@ -232,7 +234,7 @@ export default function StatisticsPage({ currentUser }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {(currentUser?.role === "admin" || currentUser?.role === "semi_admin") && (
+          {canViewAllUsers && (
             <div className="relative flex items-center">
               <Users className="w-3.5 h-3.5 text-[#6d6e6f] absolute left-2.5 pointer-events-none" />
               <select
@@ -459,7 +461,7 @@ export default function StatisticsPage({ currentUser }) {
       </div>
 
       {/* Team Workload Distribution */}
-      {(currentUser?.role === "admin" || currentUser?.role === "semi_admin") && performanceData.length > 0 && (
+      {canViewAllUsers && performanceData.length > 0 && (
         <ReportPanel
           title="Beban Kerja per Anggota Tim"
           subtitle="Tugas yang menjadi tanggung jawab tiap anggota"

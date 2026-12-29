@@ -26,16 +26,18 @@ class AnnouncementPolicy
 
     public function create(User $user): bool
     {
-        return true;
+        return $user->hasPermission('announcements.create');
     }
 
     public function update(User $user, Announcement $announcement): bool
     {
-        return $user->id === $announcement->user_id;
+        return $user->hasPermission('announcements.create')
+            && ($user->id === $announcement->user_id || $user->hasAdminPrivileges());
     }
 
     public function delete(User $user, Announcement $announcement): bool
     {
-        return $user->id === $announcement->user_id;
+        return $user->hasPermission('announcements.delete')
+            && ($user->id === $announcement->user_id || $user->hasAdminPrivileges());
     }
 }

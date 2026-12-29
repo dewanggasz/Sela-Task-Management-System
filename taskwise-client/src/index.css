@@ -31,6 +31,120 @@
   --sela-sky-ink: #1F468E;
 }
 
+/* Pilihan Tema Tampilan Pengguna */
+:root[data-theme="ocean"] {
+  --sela-forest: #1D3557;
+  --sela-forest-hover: #152842;
+  --sela-forest-soft: #274773;
+  --sela-forest-active: #2F558A;
+  --sela-forest-border: #2B4C7A;
+  --sela-sage: #A8C5E8;
+  --sela-sage-tint: #EBF2FA;
+  --sela-cream: #F4F7FB;
+  --sela-cream-hover: #E9EFF8;
+  --sela-border: #DCE5F2;
+  --sela-border-strong: #C2D2E6;
+}
+
+:root[data-theme="slate"] {
+  --sela-forest: #27313A;
+  --sela-forest-hover: #1B232A;
+  --sela-forest-soft: #34414D;
+  --sela-forest-active: #3E4D5B;
+  --sela-forest-border: #394652;
+  --sela-sage: #B5C2CC;
+  --sela-sage-tint: #ECEFF2;
+  --sela-cream: #F5F6F8;
+  --sela-cream-hover: #EAECEF;
+  --sela-border: #DFE3E8;
+  --sela-border-strong: #C7CFD7;
+}
+
+:root[data-theme="terracotta"] {
+  --sela-forest: #7C3A27;
+  --sela-forest-hover: #602C1D;
+  --sela-forest-soft: #924731;
+  --sela-forest-active: #A35139;
+  --sela-forest-border: #8E442F;
+  --sela-sage: #E8C2B0;
+  --sela-sage-tint: #F9ECE6;
+  --sela-cream: #FAF5F0;
+  --sela-cream-hover: #F2E8DF;
+  --sela-border: #E8DDD3;
+  --sela-border-strong: #D6C4B4;
+}
+
+:root[data-theme="plum"] {
+  --sela-forest: #4A2B5B;
+  --sela-forest-hover: #382046;
+  --sela-forest-soft: #5C3870;
+  --sela-forest-active: #6B4282;
+  --sela-forest-border: #5A366E;
+  --sela-sage: #C9B6DA;
+  --sela-sage-tint: #F2ECF7;
+  --sela-cream: #F8F5FA;
+  --sela-cream-hover: #EFE9F4;
+  --sela-border: #E5DCEB;
+  --sela-border-strong: #D1C2DC;
+}
+
+:root[data-theme="teal"] {
+  --sela-forest: #144D53;
+  --sela-forest-hover: #0E3B40;
+  --sela-forest-soft: #1D6168;
+  --sela-forest-active: #237179;
+  --sela-forest-border: #1E6067;
+  --sela-sage: #9FD0CE;
+  --sela-sage-tint: #E5F3F3;
+  --sela-cream: #F3F9F8;
+  --sela-cream-hover: #E6F2F0;
+  --sela-border: #D7E8E6;
+  --sela-border-strong: #BCD6D3;
+}
+
+/* Sinkronkan token utilitas utama Sela secara instan saat pengguna mengganti tema */
+:root[data-theme]:not([data-theme="forest"]) .bg-\[\#1F4D3A\] { background-color: var(--sela-forest) !important; }
+:root[data-theme]:not([data-theme="forest"]) .hover\:bg-\[\#173B2C\]:hover { background-color: var(--sela-forest-hover) !important; }
+:root[data-theme]:not([data-theme="forest"]) .bg-\[\#285E48\],
+:root[data-theme]:not([data-theme="forest"]) .hover\:bg-\[\#285E48\]:hover { background-color: var(--sela-forest-soft) !important; }
+:root[data-theme]:not([data-theme="forest"]) .bg-\[\#2E6B52\],
+:root[data-theme]:not([data-theme="forest"]) .hover\:bg-\[\#2E6B52\]:hover { background-color: var(--sela-forest-active) !important; }
+:root[data-theme]:not([data-theme="forest"]) .border-\[\#2B5E49\],
+:root[data-theme]:not([data-theme="forest"]) .border-\[\#3B775E\],
+:root[data-theme]:not([data-theme="forest"]) .border-\[\#173B2C\] { border-color: var(--sela-forest-border) !important; }
+:root[data-theme]:not([data-theme="forest"]) .text-\[\#1F4D3A\] { color: var(--sela-forest) !important; }
+:root[data-theme]:not([data-theme="forest"]) .border-\[\#1F4D3A\] { border-color: var(--sela-forest) !important; }
+:root[data-theme]:not([data-theme="forest"]) .focus\:border-\[\#1F4D3A\]:focus { border-color: var(--sela-forest) !important; }
+:root[data-theme]:not([data-theme="forest"]) .accent-\[\#1F4D3A\] { accent-color: var(--sela-forest) !important; }
+:root[data-theme]:not([data-theme="forest"]) .bg-\[\#E6F0EA\],
+:root[data-theme]:not([data-theme="forest"]) .hover\:bg-\[\#E6F0EA\]:hover { background-color: var(--sela-sage-tint) !important; }
+:root[data-theme]:not([data-theme="forest"]) .bg-\[\#A7C4B2\] { background-color: var(--sela-sage) !important; }
+:root[data-theme]:not([data-theme="forest"]) .text-\[\#A7C4B2\] { color: var(--sela-sage) !important; }
+:root[data-theme]:not([data-theme="forest"]) .border-\[\#A7C4B2\] { border-color: var(--sela-sage) !important; }
+:root[data-theme]:not([data-theme="forest"]) .bg-\[\#F7F5EF\],
+:root[data-theme]:not([data-theme="forest"]) .hover\:bg-\[\#F7F5EF\]:hover { background-color: var(--sela-cream) !important; }
+:root[data-theme]:not([data-theme="forest"]) .bg-\[\#EFECE3\],
+:root[data-theme]:not([data-theme="forest"]) .hover\:bg-\[\#EFECE3\]:hover { background-color: var(--sela-cream-hover) !important; }
+:root[data-theme]:not([data-theme="forest"]) .border-\[\#E5E1D6\] { border-color: var(--sela-border) !important; }
+
+/* Ukuran Teks & Kepadatan Tampilan */
+:root[data-font-size="small"] body { font-size: 13px; }
+:root[data-font-size="large"] body { font-size: 15px; }
+
+:root[data-density="compact"] main table td,
+:root[data-density="compact"] main table th {
+  padding-top: 0.375rem !important;
+  padding-bottom: 0.375rem !important;
+}
+
+:root[data-reduce-motion="true"] *,
+:root[data-reduce-motion="true"] *::before,
+:root[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
 @layer base {
   body {
     font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;

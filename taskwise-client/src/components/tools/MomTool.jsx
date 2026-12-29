@@ -518,6 +518,24 @@ export default function MomTool({ users = [], projects = [], currentUser, onTask
     )
   }
 
+  const handleToggleEvidenceCaption = (evId, enabled) => {
+    setEvidenceImages((prev) =>
+      prev.map((img) =>
+        img.id === evId
+          ? { ...img, show_caption: enabled, caption: enabled ? img.caption || "" : img.caption || "" }
+          : img
+      )
+    )
+  }
+
+  const handleUpdateEvidenceCaption = (evId, text) => {
+    setEvidenceImages((prev) =>
+      prev.map((img) =>
+        img.id === evId ? { ...img, caption: text, show_caption: true } : img
+      )
+    )
+  }
+
   const handleReplaceEvidenceFile = async (e) => {
     const file = e.target.files?.[0]
     if (!file || !activeId || !replacingEvidenceId) return
@@ -1461,38 +1479,58 @@ export default function MomTool({ users = [], projects = [], currentUser, onTask
 
                 {evidenceImages.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {evidenceImages.map((img) => (
-                      <div key={img.id} className="relative rounded-lg border border-[#E5E1D6] bg-[#FAF9F5] p-2">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteEvidence(img.id)}
-                          aria-label="Hapus gambar evidence"
-                          title="Hapus gambar"
-                          className="absolute top-3 right-3 w-6 h-6 rounded-full bg-[#202B28]/80 hover:bg-[#b42318] text-white flex items-center justify-center shadow-sm z-10"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                        <img
-                          src={resolveMediaUrl(img.url)}
-                          alt={img.caption || "Evidence"}
-                          className="w-full h-36 object-cover rounded"
-                        />
-                        <div className="flex items-center justify-between gap-2 mt-2">
-                          <span className="text-[11px] text-[#5A6863] truncate">{img.caption || "Dokumentasi rapat"}</span>
+                    {evidenceImages.map((img, idx) => {
+                      const showCaption = img.show_caption !== undefined ? Boolean(img.show_caption) : Boolean(img.caption)
+                      return (
+                        <div key={img.id} className="relative rounded-lg border border-[#E5E1D6] bg-[#FAF9F5] p-2.5 space-y-2">
                           <button
                             type="button"
-                            disabled={uploadingEvidence}
-                            onClick={() => {
-                              setReplacingEvidenceId(img.id)
-                              replaceEvidenceFileRef.current?.click()
-                            }}
-                            className="px-2 py-1 rounded border border-[#CFC9BA] bg-white hover:bg-[#E6F0EA] text-[11px] font-semibold text-[#1F4D3A] inline-flex items-center gap-1 flex-shrink-0"
+                            onClick={() => handleDeleteEvidence(img.id)}
+                            aria-label="Hapus gambar evidence"
+                            title="Hapus gambar"
+                            className="absolute top-3.5 right-3.5 w-6 h-6 rounded-full bg-[#202B28]/80 hover:bg-[#b42318] text-white flex items-center justify-center shadow-sm z-10"
                           >
-                            <RefreshCw className="w-3 h-3" /> Ganti
+                            <X className="w-3.5 h-3.5" />
                           </button>
+                          <img
+                            src={resolveMediaUrl(img.url)}
+                            alt={img.caption || `Dokumentasi ${idx + 1}`}
+                            className="w-full h-36 object-cover rounded"
+                          />
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#202B28] cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={showCaption}
+                                onChange={(e) => handleToggleEvidenceCaption(img.id, e.target.checked)}
+                                className="accent-[#1F4D3A]"
+                              />
+                              <span>Tampilkan keterangan kecil</span>
+                            </label>
+                            <button
+                              type="button"
+                              disabled={uploadingEvidence}
+                              onClick={() => {
+                                setReplacingEvidenceId(img.id)
+                                replaceEvidenceFileRef.current?.click()
+                              }}
+                              className="px-2 py-1 rounded border border-[#CFC9BA] bg-white hover:bg-[#E6F0EA] text-[11px] font-semibold text-[#1F4D3A] inline-flex items-center gap-1 flex-shrink-0"
+                            >
+                              <RefreshCw className="w-3 h-3" /> Ganti
+                            </button>
+                          </div>
+                          {showCaption && (
+                            <input
+                              type="text"
+                              value={img.caption || ""}
+                              onChange={(e) => handleUpdateEvidenceCaption(img.id, e.target.value)}
+                              placeholder={`Tulis keterangan kecil untuk gambar ${idx + 1}...`}
+                              className="w-full px-2.5 py-1.5 rounded-md border border-[#CFC9BA] bg-white text-[11.5px] text-[#202B28]"
+                            />
+                          )}
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 )}
               </div>

@@ -18,6 +18,11 @@ class StatisticsController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
+        $canViewAll = $user->hasPermission('analytics.view_all_users');
+        if (!$canViewAll && !$user->hasPermission('analytics.view_own')) {
+            abort(403, 'Anda tidak memiliki izin untuk membuka halaman Pelaporan & KPI.');
+        }
+
         $period = $request->input('period', '30d');
         $endDate = now()->endOfDay();
 
@@ -36,15 +41,15 @@ class StatisticsController extends Controller
         }
 
         $baseQuery = Task::query();
-        $selectedUserId = $request->input('user_id');
+        $selectedUserId = $canViewAll ? $request->input('user_id') : null;
 
-        if ($user->hasAdminPrivileges() && $selectedUserId) {
+        if ($canViewAll && $selectedUserId) {
             $baseQuery->where(function ($q) use ($selectedUserId) {
                 $q->where('assignee_id', $selectedUserId)
                   ->orWhere('user_id', $selectedUserId)
                   ->orWhereHas('collaborators', fn($subQ) => $subQ->where('users.id', $selectedUserId));
             });
-        } elseif (!$user->hasAdminPrivileges()) {
+        } elseif (!$canViewAll) {
             $baseQuery->where(function ($q) use ($user) {
                 $q->where('assignee_id', $user->id)
                   ->orWhere('user_id', $user->id)
@@ -58,7 +63,7 @@ class StatisticsController extends Controller
         }
 
         $performanceData = [];
-        if ($user->hasAdminPrivileges()) {
+        if ($canViewAll) {
             $performanceData = $this->getPerformanceData($startDate, $endDate, $selectedUserId);
         }
 
@@ -258,7 +263,7 @@ class StatisticsController extends Controller
             ->whereBetween('entry_date', [$startDate, $endDate])
             ->whereNotNull('mood');
 
-        if ($user->hasAdminPrivileges()) {
+        if ($user->hasPermission('analytics.view_all_users')) {
             $query->join('users', 'journals.user_id', '=', 'users.id')
                 ->whereIn('users.role', ['employee', 'semi_admin']);
         } else {
@@ -391,7 +396,7 @@ class StatisticsController extends Controller
                 DB::raw("AVG($moodScoreCase) as avg_score")
             );
 
-        if ($user->hasAdminPrivileges()) {
+        if ($user->hasPermission('analytics.view_all_users')) {
             $query->whereIn('users.role', ['employee', 'semi_admin']);
         } else {
             $query->where('journals.user_id', $user->id);
@@ -428,11 +433,16 @@ class StatisticsController extends Controller
 
     private function getKpiData($loggedInUser, Carbon $startDate, Carbon $endDate, ?string $selectedUserId): Collection
     {
-        $usersQuery = User::select(['id', 'name', 'profile_photo_path', 'jabatan', 'division', 'role'])
-            ->whereIn('role', ['employee', 'semi_admin']);
+        $canViewAll = $loggedInUser->hasPermission('analytics.view_all_users');
+        $usersQuery = User::select(['id', 'name', 'profile_photo_path', 'jabatan', 'division', 'role']);
 
-        if ($selectedUserId) {
-            $usersQuery->where('id', $selectedUserId);
+        if ($canViewAll) {
+            $usersQuery->whereIn('role', ['employee', 'semi_admin']);
+            if ($selectedUserId) {
+                $usersQuery->where('id', $selectedUserId);
+            }
+        } else {
+            $usersQuery->where('id', $loggedInUser->id);
         }
 
         $users = $usersQuery->get();

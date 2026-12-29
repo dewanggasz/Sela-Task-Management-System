@@ -14,7 +14,10 @@ use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\HomeController;
 use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Controllers\Api\V1\WorkspaceToolController;
+use App\Http\Controllers\Api\V1\AdminSystemController;
+use App\Http\Controllers\Api\V1\ComplaintController;
 use App\Http\Resources\Api\V1\UserResource;
+use App\Services\SystemLogService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -32,6 +35,14 @@ Route::post('/login', function (Request $request) {
     $field = filter_var($loginInput, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
 
     if (!Auth::attempt([$field => $loginInput, 'password' => $request->input('password')])) {
+        SystemLogService::record(
+            category: 'auth',
+            action: 'auth.login_failed',
+            description: "Percobaan login gagal menggunakan akun \"{$loginInput}\".",
+            level: 'warning',
+            context: ['login_identifier' => $loginInput],
+            statusCode: 422
+        );
         throw ValidationException::withMessages([
             'login' => ['Email/username atau password tidak sesuai.'],
         ]);
@@ -40,6 +51,15 @@ Route::post('/login', function (Request $request) {
     /** @var \App\Models\User $user */
     $user = Auth::user();
     $token = $user->createToken('api-token')->plainTextToken;
+
+    SystemLogService::record(
+        category: 'auth',
+        action: 'auth.login',
+        description: "{$user->name} berhasil masuk ke Sela.",
+        level: 'info',
+        statusCode: 200,
+        actor: $user
+    );
 
     return response()->json([
         'user' => new UserResource($user),
@@ -52,8 +72,13 @@ Route::middleware('auth:sanctum')->prefix('v1')->group(function () {
     Route::get('/user', function (Request $request) {
         return new UserResource($request->user());
     });
+    Route::get('permissions/catalog', [UserController::class, 'permissionsCatalog']);
+    Route::put('users/{user}/permissions', [UserController::class, 'updatePermissions']);
+    Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword']);
     Route::apiResource('users', UserController::class);
     Route::post('user/photo', [ProfileController::class, 'updatePhoto'])->middleware('throttle:uploads');
+    Route::post('user/avatar', [ProfileController::class, 'updateAvatarPreset']);
+    Route::put('user/preferences', [ProfileController::class, 'updatePreferences']);
     Route::put('user/profile', [ProfileController::class, 'updateProfile']);
     Route::put('user/password', [ProfileController::class, 'updatePassword']);
 
@@ -146,9 +171,33 @@ Route::middleware('auth:sanctum')->prefix('v1')->group(function () {
     Route::get('tools/mom/ai-models', [WorkspaceToolController::class, 'listAiModels']);
     Route::post('tools/mom/generate-ai', [WorkspaceToolController::class, 'generateMomWithAi']);
 
+    // Pengajuan Keluhan Pengguna -> Admin
+    Route::get('complaints', [ComplaintController::class, 'index']);
+    Route::post('complaints', [ComplaintController::class, 'store'])->middleware('throttle:uploads');
+    Route::put('complaints/{complaint}/respond', [ComplaintController::class, 'respond']);
+    Route::delete('complaints/{complaint}', [ComplaintController::class, 'destroy']);
+
+    // Pusat Kontrol Admin: Log Aktivitas, Error Log, & Backup Sistem (Khusus Admin)
+    Route::get('admin/logs', [AdminSystemController::class, 'indexLogs']);
+    Route::delete('admin/logs/prune', [AdminSystemController::class, 'pruneLogs']);
+    Route::get('admin/error-logs', [AdminSystemController::class, 'serverErrorLog']);
+    Route::get('admin/backups', [AdminSystemController::class, 'listBackups']);
+    Route::post('admin/backups', [AdminSystemController::class, 'createBackup']);
+    Route::get('admin/backups/{filename}/download', [AdminSystemController::class, 'downloadBackup']);
+    Route::delete('admin/backups/{filename}', [AdminSystemController::class, 'deleteBackup']);
+
     // Logout
     Route::post('/logout', function (Request $request) {
-        $request->user()->currentAccessToken()->delete();
+        $user = $request->user();
+        SystemLogService::record(
+            category: 'auth',
+            action: 'auth.logout',
+            description: "{$user->name} keluar dari sesi Sela.",
+            level: 'info',
+            statusCode: 200,
+            actor: $user
+        );
+        $user->currentAccessToken()->delete();
         return response()->json(['message' => 'Logged out successfully']);
     });
 });

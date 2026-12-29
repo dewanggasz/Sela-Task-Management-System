@@ -112,8 +112,13 @@ export const uploadProfilePhoto = (photoFile) => {
         headers: { 'Content-Type': 'multipart/form-data' },
     });
 };
+export const selectProfileAvatar = (avatarId) => apiClient.post('/v1/user/avatar', { avatar_id: avatarId });
+export const updateUserPreferences = (prefs) => apiClient.put('/v1/user/preferences', prefs);
 
-// --- MANAJEMEN PENGGUNA ---
+// --- MANAJEMEN PENGGUNA & HAK AKSES ---
+export const getPermissionsCatalog = () => apiClient.get('/v1/permissions/catalog');
+export const updateUserPermissions = (id, payload) => apiClient.put(`/v1/users/${id}/permissions`, payload);
+export const resetUserPassword = (id, payload) => apiClient.post(`/v1/users/${id}/reset-password`, payload);
 export const getUsers = (params = {}) => {
     const query = new URLSearchParams(cleanParams(params)).toString();
     return apiClient.get(`/v1/users${query ? '?' + query : ''}`);
@@ -245,3 +250,22 @@ export const deleteMomEvidence = (momId, evidenceId) =>
 
 export const getMomAiModels = () => apiClient.get('/v1/tools/mom/ai-models');
 export const generateMomWithAi = (payload) => apiClient.post('/v1/tools/mom/generate-ai', payload);
+
+// --- PENGAJUAN KELUHAN PENGGUNA -> ADMIN ---
+export const getComplaints = (params = {}) => apiClient.get('/v1/complaints', { params: cleanParams(params) });
+export const createComplaint = (formData) =>
+    apiClient.post('/v1/complaints', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+export const respondComplaint = (id, payload) => apiClient.put(`/v1/complaints/${id}/respond`, payload);
+export const deleteComplaint = (id) => apiClient.delete(`/v1/complaints/${id}`);
+
+// --- PUSAT KONTROL ADMIN: LOG AKTIVITAS, ERROR LOG, & BACKUP SISTEM ---
+export const getAdminLogs = (params = {}) => apiClient.get('/v1/admin/logs', { params: cleanParams(params) });
+export const pruneAdminLogs = (days = 30) => apiClient.delete('/v1/admin/logs/prune', { params: { days } });
+export const getAdminErrorLogs = (params = {}) => apiClient.get('/v1/admin/error-logs', { params: cleanParams(params) });
+export const getAdminBackups = () => apiClient.get('/v1/admin/backups');
+export const createAdminBackup = (includeMedia = false) =>
+    apiClient.post('/v1/admin/backups', { include_media: includeMedia });
+export const downloadAdminBackup = (filename) =>
+    apiClient.get(`/v1/admin/backups/${encodeURIComponent(filename)}/download`, { responseType: 'blob' });
+export const deleteAdminBackup = (filename) =>
+    apiClient.delete(`/v1/admin/backups/${encodeURIComponent(filename)}`);

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, lazy, Suspense } from "react"
 import AsanaLayout from "./components/Layout"
 import SelaLoader from "./components/SelaLoader"
 import { getUser, logout, getProjects, getUsers, getUnreadNotificationCount } from "./services/api"
+import { applyUserPreferences } from "./utils/userPreferences"
 
 // Route-level code splitting: setiap halaman berat (Recharts, TipTap, DnD, Three.js) hanya diunduh saat dibuka
 const LoginPage = lazy(() => import("./pages/LoginPage"))
@@ -15,6 +16,9 @@ const JournalPage = lazy(() => import("./pages/JournalPage"))
 const AnnouncementPage = lazy(() => import("./pages/AnnouncementPage"))
 const GuidePage = lazy(() => import("./pages/GuidePage"))
 const ToolsPage = lazy(() => import("./pages/ToolsPage"))
+const ComplaintsPage = lazy(() => import("./pages/ComplaintsPage"))
+const AdminControlPage = lazy(() => import("./pages/AdminControlPage"))
+const SettingsPage = lazy(() => import("./pages/SettingsPage"))
 const ProjectModal = lazy(() => import("./components/ProjectModal"))
 
 const PageFallback = () => (
@@ -25,7 +29,7 @@ const PageFallback = () => (
 
 const getInitialPage = () => {
   const saved = localStorage.getItem("activePage")
-  const valid = ["home", "myTasks", "allTasks", "project", "inbox", "tools", "statistics", "journal", "announcements", "guide", "userManagement", "profile"]
+  const valid = ["home", "myTasks", "allTasks", "project", "inbox", "tools", "statistics", "journal", "announcements", "complaints", "adminControl", "settings", "guide", "userManagement", "profile"]
   return valid.includes(saved) ? saved : "home"
 }
 
@@ -89,7 +93,11 @@ function App() {
     }
     try {
       const response = await getUser()
-      setCurrentUser(response.data.data)
+      const userData = response.data.data
+      setCurrentUser(userData)
+      if (userData?.preferences) {
+        applyUserPreferences(userData.preferences)
+      }
     } catch {
       clearSession()
     } finally {
@@ -283,6 +291,29 @@ function App() {
         {activePage === "announcements" && (
           <div className="p-5 sm:p-6 max-w-7xl mx-auto h-full">
             <AnnouncementPage currentUser={currentUser} />
+          </div>
+        )}
+
+        {activePage === "complaints" && (
+          <div className="p-5 sm:p-6 max-w-6xl mx-auto">
+            <ComplaintsPage currentUser={currentUser} />
+          </div>
+        )}
+
+        {activePage === "adminControl" && (
+          <div className="p-5 sm:p-6 max-w-7xl mx-auto">
+            <AdminControlPage currentUser={currentUser} users={users} />
+          </div>
+        )}
+
+        {activePage === "settings" && (
+          <div className="p-5 sm:p-6 max-w-4xl mx-auto">
+            <SettingsPage
+              currentUser={currentUser}
+              onPreferencesSaved={(savedPrefs) => {
+                setCurrentUser((prev) => (prev ? { ...prev, preferences: savedPrefs } : prev))
+              }}
+            />
           </div>
         )}
 

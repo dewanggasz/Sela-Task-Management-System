@@ -14,6 +14,9 @@ class ExportController extends Controller
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
+        if (!$user->hasPermission('analytics.export')) {
+            abort(403, 'Anda tidak memiliki izin untuk mengekspor laporan.');
+        }
 
         $query = Task::with([
             'project:id,name',
@@ -169,6 +172,12 @@ class ExportController extends Controller
 
     public function kpiCsv(Request $request): StreamedResponse
     {
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        if (!$user->hasPermission('analytics.export')) {
+            abort(403, 'Anda tidak memiliki izin untuk mengekspor laporan KPI.');
+        }
+
         $statsController = app(StatisticsController::class);
         $response = $statsController->index($request);
         $payload = $response->getData(true);

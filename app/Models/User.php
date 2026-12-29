@@ -45,10 +45,10 @@ class User extends Authenticatable
     public function getProfilePhotoUrlAttribute(): string
     {
         if ($this->profile_photo_path) {
-            return Storage::url($this->profile_photo_path);
+            return Storage::disk('public')->url($this->profile_photo_path);
         }
 
-        return 'https://ui-avatars.com/api/?name=' . urlencode($this->name ?? 'User') . '&color=7F9CF5&background=EBF4FF';
+        return 'https://ui-avatars.com/api/?name=' . urlencode($this->name ?? 'User') . '&color=1F4D3A&background=E6F0EA';
     }
 
     public function createdTasks(): HasMany

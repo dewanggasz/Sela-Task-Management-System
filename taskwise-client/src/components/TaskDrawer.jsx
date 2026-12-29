@@ -19,6 +19,7 @@ import {
   addTaskDependency,
   removeTaskDependency,
   duplicateTask,
+  resolveMediaUrl,
 } from "../services/api"
 import {
   CheckCircle2,
@@ -1239,18 +1240,18 @@ export default function TaskDrawer({
                           {att.type === "image" ? (
                             <button
                               type="button"
-                              onClick={() => setLightboxImage(att.file_url)}
-                              className="flex items-center gap-2 min-w-0 text-left text-xs font-medium text-[#1e1f21] hover:text-[#4573d2]"
+                              onClick={() => setLightboxImage(resolveMediaUrl(att.file_url))}
+                              className="flex items-center gap-2 min-w-0 text-left text-xs font-medium text-[#1e1f21] hover:text-[#1F4D3A]"
                             >
-                              <ImageIcon className="w-3.5 h-3.5 text-[#4573d2] flex-shrink-0" />
+                              <ImageIcon className="w-3.5 h-3.5 text-[#1F4D3A] flex-shrink-0" />
                               <span className="truncate">{att.original_name}</span>
                             </button>
                           ) : (
                             <a
-                              href={att.file_url}
+                              href={resolveMediaUrl(att.file_url)}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="flex items-center gap-2 min-w-0 text-xs font-medium text-[#1e1f21] hover:text-[#4573d2]"
+                              className="flex items-center gap-2 min-w-0 text-xs font-medium text-[#1e1f21] hover:text-[#1F4D3A]"
                             >
                               {att.type === "link" ? (
                                 <LinkIcon className="w-3.5 h-3.5 text-[#4573d2] flex-shrink-0" />

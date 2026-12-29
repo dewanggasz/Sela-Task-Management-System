@@ -187,6 +187,10 @@ const GUIDE_SECTIONS = [
     summary: "Fitur pendukung harian tim dan pembagian kewenangan antar peran.",
     steps: [
       {
+        heading: "Menu Tools (Task Timer, Whiteboard, Matriks Prioritas, MoM A4, Acak Giliran, & Latihan Mengetik)",
+        body: "Buka menu Tools di sidebar untuk menggunakan Task Timer (Timebox, Pomodoro, Stopwatch, layar penuh, dan catat durasi ke aktivitas tugas), Whiteboard tim dengan sticky note, pintasan Ctrl+Z/Ctrl+Y/Ctrl+S & export PNG, Matriks Prioritas Eisenhower otomatis, MoM standar A4 dengan Kop Perusahaan, tema tabel RGB kustom, Asisten AI penyusun notulen, dan konversi Tindak Lanjut menjadi Tugas Sela, pengacak giliran rapat, serta Latihan Mengetik korporat.",
+      },
+      {
         heading: "Jurnal Harian & Mood",
         body: "Gunakan menu Jurnal Harian untuk memilih mood kerja harian dan menulis catatan pribadi per tanggal. Rata-rata mood otomatis dirangkum secara agregat pada grafik Pelaporan.",
       },

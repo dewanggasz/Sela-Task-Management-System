@@ -119,7 +119,7 @@ class ProjectController extends Controller
             $project->members()->sync($syncMembers);
 
             $defaultColumns = $validated['columns'] ?? [
-                ['name' => 'Backlog', 'status_mapping' => 'not_started', 'color' => '#8b8c8e'],
+                ['name' => 'Daftar Rencana', 'status_mapping' => 'not_started', 'color' => '#8b8c8e'],
                 ['name' => 'Sedang Dikerjakan', 'status_mapping' => 'in_progress', 'color' => '#7DA6F7'],
                 ['name' => 'Review / QA', 'status_mapping' => 'in_progress', 'color' => '#F7B896'],
                 ['name' => 'Selesai', 'status_mapping' => 'completed', 'color' => '#1F4D3A'],

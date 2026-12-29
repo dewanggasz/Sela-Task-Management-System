@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Task;
 use App\Models\TaskAttachment;
+use App\Services\SecureUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -17,19 +18,17 @@ class TaskAttachmentController extends Controller
     /**
      * Simpan lampiran baru untuk sebuah tugas.
      */
-    public function store(Request $request, Task $task)
+    public function store(Request $request, Task $task, SecureUploadService $uploadService)
     {
         $this->authorize('update', $task);
 
         $validated = $request->validate([
             'attachment_type' => ['required', Rule::in(['file', 'image', 'link'])],
-            // Ganti 'file' dengan 'mimes' yang lebih spesifik
             'file' => [
-                'required_if:attachment_type,file,image', 
-                'file', 
+                'required_if:attachment_type,file,image',
+                'file',
                 'max:5120', // 5MB
-                // Tentukan ekstensi yang diizinkan
-                'mimes:jpg,jpeg,png,gif,pdf,doc,docx,xls,xlsx,zip' 
+                'mimes:jpg,jpeg,png,webp,gif,pdf,doc,docx,xls,xlsx,csv,txt,zip',
             ],
             'url' => ['required_if:attachment_type,link', 'url', 'max:2048'],
         ]);
@@ -38,21 +37,22 @@ class TaskAttachmentController extends Controller
         $attachmentData = [
             'task_id' => $task->id,
             'user_id' => $user->id,
-            'type' => $validated['attachment_type'], // Simpan ke kolom 'type' di database
+            'type' => $validated['attachment_type'],
         ];
 
         $originalName = 'link';
 
         if ($request->hasFile('file')) {
-            $file = $request->file('file');
-            $path = $file->store("attachments/{$task->id}", 'public');
-            $attachmentData['path'] = $path;
-            $originalName = $file->getClientOriginalName();
-            $attachmentData['original_name'] = $originalName;
+            $stored = $uploadService->storeSafeAttachment($request->file('file'), "attachments/{$task->id}");
+            $attachmentData['path'] = $stored['path'];
+            $attachmentData['original_name'] = $stored['original_name'];
+            $attachmentData['type'] = $stored['resolved_type'];
+            $originalName = $stored['original_name'];
         } elseif ($validated['attachment_type'] === 'link') {
-            $attachmentData['url'] = $validated['url'];
-            $attachmentData['original_name'] = $validated['url'];
-            $originalName = $validated['url'];
+            $safeUrl = $uploadService->validateSafeUrl($validated['url']);
+            $attachmentData['url'] = $safeUrl;
+            $attachmentData['original_name'] = $safeUrl;
+            $originalName = $safeUrl;
         }
 
         $attachment = TaskAttachment::create($attachmentData);

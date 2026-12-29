@@ -14,6 +14,7 @@ const UserManagementPage = lazy(() => import("./pages/UserManagementPage"))
 const JournalPage = lazy(() => import("./pages/JournalPage"))
 const AnnouncementPage = lazy(() => import("./pages/AnnouncementPage"))
 const GuidePage = lazy(() => import("./pages/GuidePage"))
+const ToolsPage = lazy(() => import("./pages/ToolsPage"))
 const ProjectModal = lazy(() => import("./components/ProjectModal"))
 
 const PageFallback = () => (
@@ -24,7 +25,7 @@ const PageFallback = () => (
 
 const getInitialPage = () => {
   const saved = localStorage.getItem("activePage")
-  const valid = ["home", "myTasks", "allTasks", "project", "inbox", "statistics", "journal", "announcements", "guide", "userManagement", "profile"]
+  const valid = ["home", "myTasks", "allTasks", "project", "inbox", "tools", "statistics", "journal", "announcements", "guide", "userManagement", "profile"]
   return valid.includes(saved) ? saved : "home"
 }
 
@@ -240,6 +241,15 @@ function App() {
           <InboxPage
             onOpenTask={handleOpenTaskFromInbox}
             onUnreadChanged={setUnreadCount}
+          />
+        )}
+
+        {activePage === "tools" && (
+          <ToolsPage
+            currentUser={currentUser}
+            users={users}
+            projects={projects}
+            onRefreshProjects={() => setWorkspaceRefreshTick((t) => t + 1)}
           />
         )}
 

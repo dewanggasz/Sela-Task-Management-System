@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    'ai_router' => [
+        'base_url' => rtrim((string) env('AI_ROUTER_BASE_URL', 'http://127.0.0.1:20128/v1'), '/'),
+        'api_key' => (string) env('AI_ROUTER_API_KEY', ''),
+        'model' => (string) env('AI_ROUTER_MODEL', 'auto'),
+        'timeout' => (int) env('AI_ROUTER_TIMEOUT', 60),
+    ],
+
 ];

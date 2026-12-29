@@ -15,6 +15,20 @@ import { Plus, Trash2, Loader2, Check, Copy, Layers, SlidersHorizontal } from "l
 
 const PROJECT_COLORS = ["#1F4D3A", "#7DA6F7", "#D97A4A", "#5A8F73", "#6B5CA5", "#0D9488", "#202B28"]
 
+const STATUS_MAPPING_LABELS = {
+  not_started: "Belum Dimulai",
+  in_progress: "Dikerjakan",
+  completed: "Selesai",
+  cancelled: "Dibatalkan",
+}
+
+const FIELD_TYPE_LABELS = {
+  text: "Teks",
+  number: "Angka",
+  select: "Pilihan",
+  date: "Tanggal",
+}
+
 const BUILTIN_TEMPLATES = [
   {
     key: "hr_onboarding",
@@ -145,7 +159,7 @@ export default function ProjectModal({ isOpen, onClose, project, projects = [], 
       setIsTemplate(false)
       setMemberIds([])
       setColumns([
-        { tempId: 1, name: "Backlog", status_mapping: "not_started", color: "#8b8c8e" },
+        { tempId: 1, name: "Daftar Rencana", status_mapping: "not_started", color: "#8b8c8e" },
         { tempId: 2, name: "Sedang Dikerjakan", status_mapping: "in_progress", color: "#7DA6F7" },
         { tempId: 3, name: "Review / QA", status_mapping: "in_progress", color: "#F7B896" },
         { tempId: 4, name: "Selesai", status_mapping: "completed", color: "#1F4D3A" },
@@ -485,8 +499,8 @@ export default function ProjectModal({ isOpen, onClose, project, projects = [], 
                   onChange={(e) => handleRenameColumn(col, e.target.value)}
                   className="flex-1 px-2.5 py-1.5 border border-[#cfcbca] rounded-lg text-xs text-[#1e1f21]"
                 />
-                <span className="text-[11px] text-[#6d6e6f] bg-[#f5f3f3] px-2 py-1 rounded border border-[#edeae9] w-24 text-center">
-                  {col.status_mapping}
+                <span className="text-[11px] text-[#6d6e6f] bg-[#f5f3f3] px-2 py-1 rounded border border-[#edeae9] w-28 text-center">
+                  {STATUS_MAPPING_LABELS[col.status_mapping] || col.status_mapping}
                 </span>
                 <button
                   type="button"
@@ -544,7 +558,7 @@ export default function ProjectModal({ isOpen, onClose, project, projects = [], 
                   <div className="min-w-0">
                     <span className="font-semibold text-[#202B28]">{cf.name}</span>
                     <span className="ml-2 px-1.5 py-0.5 rounded bg-white border border-[#E5E1D6] text-[10px] text-[#5A6863]">
-                      {cf.field_type}
+                      {FIELD_TYPE_LABELS[cf.field_type] || cf.field_type}
                     </span>
                     {cf.field_type === "select" && cf.options?.length > 0 && (
                       <span className="ml-2 text-[11px] text-[#7B8984]">({cf.options.join(", ")})</span>

@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\LabelController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\HomeController;
 use App\Http\Controllers\Api\V1\ExportController;
+use App\Http\Controllers\Api\V1\WorkspaceToolController;
 use App\Http\Resources\Api\V1\UserResource;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -52,7 +53,7 @@ Route::middleware('auth:sanctum')->prefix('v1')->group(function () {
         return new UserResource($request->user());
     });
     Route::apiResource('users', UserController::class);
-    Route::post('user/photo', [ProfileController::class, 'updatePhoto']);
+    Route::post('user/photo', [ProfileController::class, 'updatePhoto'])->middleware('throttle:uploads');
     Route::put('user/profile', [ProfileController::class, 'updateProfile']);
     Route::put('user/password', [ProfileController::class, 'updatePassword']);
 
@@ -116,13 +117,34 @@ Route::middleware('auth:sanctum')->prefix('v1')->group(function () {
     Route::apiResource('tasks', TaskController::class);
 
     // Lampiran & Komentar
-    Route::post('tasks/{task}/attachments', [TaskAttachmentController::class, 'store']);
+    Route::post('tasks/{task}/attachments', [TaskAttachmentController::class, 'store'])->middleware('throttle:uploads');
     Route::delete('attachments/{attachment}', [TaskAttachmentController::class, 'destroy']);
     Route::get('tasks/{task}/comments', [TaskCommentController::class, 'index']);
     Route::post('tasks/{task}/comments', [TaskCommentController::class, 'store']);
 
     // Pengumuman
     Route::apiResource('announcements', AnnouncementController::class);
+
+    // Workspace Tools (Whiteboard, MoM A4, Kop Surat, Dokumentasi, & Asisten AI)
+    Route::get('tools/whiteboards', [WorkspaceToolController::class, 'indexWhiteboards']);
+    Route::post('tools/whiteboards', [WorkspaceToolController::class, 'storeWhiteboard']);
+    Route::put('tools/whiteboards/{whiteboard}', [WorkspaceToolController::class, 'updateWhiteboard']);
+    Route::delete('tools/whiteboards/{whiteboard}', [WorkspaceToolController::class, 'destroyWhiteboard']);
+
+    Route::get('tools/letterheads', [WorkspaceToolController::class, 'indexLetterheads']);
+    Route::post('tools/letterheads', [WorkspaceToolController::class, 'storeLetterhead'])->middleware('throttle:uploads');
+    Route::post('tools/letterheads/{letterhead}', [WorkspaceToolController::class, 'updateLetterhead'])->middleware('throttle:uploads');
+    Route::delete('tools/letterheads/{letterhead}', [WorkspaceToolController::class, 'destroyLetterhead']);
+
+    Route::get('tools/meeting-notes', [WorkspaceToolController::class, 'indexMeetingNotes']);
+    Route::post('tools/meeting-notes', [WorkspaceToolController::class, 'storeMeetingNote']);
+    Route::put('tools/meeting-notes/{meetingNote}', [WorkspaceToolController::class, 'updateMeetingNote']);
+    Route::delete('tools/meeting-notes/{meetingNote}', [WorkspaceToolController::class, 'destroyMeetingNote']);
+    Route::post('tools/meeting-notes/{meetingNote}/evidence', [WorkspaceToolController::class, 'uploadMomEvidence'])->middleware('throttle:uploads');
+    Route::delete('tools/meeting-notes/{meetingNote}/evidence/{evidenceId}', [WorkspaceToolController::class, 'deleteMomEvidence']);
+
+    Route::get('tools/mom/ai-models', [WorkspaceToolController::class, 'listAiModels']);
+    Route::post('tools/mom/generate-ai', [WorkspaceToolController::class, 'generateMomWithAi']);
 
     // Logout
     Route::post('/logout', function (Request $request) {

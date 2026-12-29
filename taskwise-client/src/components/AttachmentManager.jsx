@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useRef } from "react"
-import { uploadAttachment, addLinkAttachment, deleteAttachment } from "../services/api"
+import { uploadAttachment, addLinkAttachment, deleteAttachment, resolveMediaUrl } from "../services/api"
 import { Paperclip, Link, Trash2, Loader2, ImageIcon, FileIcon } from "lucide-react"
 
 // Helper component for each attachment item
@@ -17,7 +17,7 @@ const AttachmentItem = ({ attachment, onDelete, isDeleting }) => {
       <div className="flex items-center gap-3 min-w-0">
         <div className="flex-shrink-0">{getIcon()}</div>
         <a
-          href={attachment.file_url}
+          href={resolveMediaUrl(attachment.file_url)}
           target="_blank"
           rel="noopener noreferrer"
           className="text-sm text-gray-800 hover:underline truncate font-medium"
@@ -143,7 +143,13 @@ export default function AttachmentManager({ task, onUpdate }) {
           </button>
         </form>
 
-        <input type="file" ref={fileInputRef} className="hidden" onChange={handleFileChange} />
+        <input
+          type="file"
+          ref={fileInputRef}
+          className="hidden"
+          accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,.jpg,.jpeg,.png,.webp,.gif"
+          onChange={handleFileChange}
+        />
         <button
           type="button"
           onClick={() => fileInputRef.current.click()}

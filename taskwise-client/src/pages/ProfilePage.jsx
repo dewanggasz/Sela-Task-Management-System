@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react"
-import { uploadProfilePhoto, updateProfileInfo, updatePassword } from "../services/api"
+import { uploadProfilePhoto, updateProfileInfo, updatePassword, resolveMediaUrl } from "../services/api"
 import { UploadCloud, Save, KeyRound, User } from "lucide-react"
 
 const Feedback = ({ message }) => {
@@ -122,13 +122,13 @@ export default function ProfilePage({ currentUser, onUpdateSuccess }) {
         <Feedback message={photoMessage} />
         <div className="flex flex-wrap items-center gap-4">
           <img
-            src={photoPreview || currentUser.profile_photo_url}
+            src={photoPreview || resolveMediaUrl(currentUser.profile_photo_url)}
             alt="Foto Profil"
             width={64}
             height={64}
             className="h-16 w-16 rounded-full object-cover border border-[#e5e2e1]"
           />
-          <input type="file" id="photo-upload" className="hidden" accept="image/*" onChange={handlePhotoChange} />
+          <input type="file" id="photo-upload" className="hidden" accept="image/png,image/jpeg,image/webp" onChange={handlePhotoChange} />
           <label
             htmlFor="photo-upload"
             className="px-3.5 py-2 border border-[#cfcbca] bg-white hover:bg-[#f5f3f3] rounded-lg text-xs font-medium text-[#1e1f21]"

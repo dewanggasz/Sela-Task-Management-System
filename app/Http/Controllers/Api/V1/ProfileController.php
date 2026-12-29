@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Services\SecureUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -54,24 +55,26 @@ class ProfileController extends Controller
     /**
      * Update the user's profile photo.
      */
-    public function updatePhoto(Request $request)
+    public function updatePhoto(Request $request, SecureUploadService $uploadService)
     {
         $request->validate([
-            'photo' => ['required', 'image', 'max:2048'],
+            'photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
         $user = $request->user();
+        $path = $uploadService->storeSafeImage($request->file('photo'), 'profile-photos', 800);
 
         if ($user->profile_photo_path) {
             Storage::disk('public')->delete($user->profile_photo_path);
         }
 
-        $path = $request->file('photo')->store('profile-photos', 'public');
-
         $user->update([
             'profile_photo_path' => $path,
         ]);
 
-        return response()->json(['message' => 'Foto profil berhasil diperbarui.']);
+        return response()->json([
+            'message' => 'Foto profil berhasil diperbarui.',
+            'profile_photo_url' => $user->fresh()->profile_photo_url,
+        ]);
     }
 }

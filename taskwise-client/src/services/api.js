@@ -1,12 +1,69 @@
 import axios from 'axios';
 
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
+
 const apiClient = axios.create({
-    baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+    baseURL: API_BASE_URL,
     headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
     }
 });
+
+/**
+ * Resolve storage/media URL reliably across both local Vite dev and same-origin server deployments.
+ */
+export const resolveMediaUrl = (url) => {
+    if (!url || typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('blob:') || trimmed.startsWith('data:')) return trimmed;
+
+    // Extract backend origin when VITE_API_BASE_URL is absolute (e.g. http://127.0.0.1:8000/api)
+    let apiOrigin = '';
+    if (/^https?:\/\//i.test(API_BASE_URL)) {
+        try {
+            apiOrigin = new URL(API_BASE_URL).origin;
+        } catch {
+            apiOrigin = '';
+        }
+    }
+
+    // In local Vite dev, route /storage/* through Vite's same-origin proxy so PDF export has zero CORS issues
+    if (import.meta.env.DEV) {
+        if (trimmed.startsWith('/storage/')) {
+            return trimmed;
+        }
+        if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/storage\//i.test(trimmed)) {
+            try {
+                return new URL(trimmed).pathname;
+            } catch {
+                return trimmed;
+            }
+        }
+    }
+
+    if (trimmed.startsWith('/storage/')) {
+        return apiOrigin ? `${apiOrigin}${trimmed}` : trimmed;
+    }
+
+    // If backend returned http://localhost/storage/... while user opened the app via server IP, keep same-origin /storage/...
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/storage\//i.test(trimmed)) {
+        try {
+            const parsed = new URL(trimmed);
+            if (!apiOrigin && typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+                return parsed.pathname;
+            }
+            if (apiOrigin && parsed.origin !== apiOrigin) {
+                return `${apiOrigin}${parsed.pathname}`;
+            }
+        } catch {
+            return trimmed;
+        }
+    }
+
+    return trimmed;
+};
 
 // Request interceptor: tambahkan Bearer token
 apiClient.interceptors.request.use(
@@ -157,3 +214,34 @@ export const getAnnouncements = (year, month) => apiClient.get('/v1/announcement
 export const createAnnouncement = (announcementData) => apiClient.post('/v1/announcements', announcementData);
 export const updateAnnouncement = (id, announcementData) => apiClient.put(`/v1/announcements/${id}`, announcementData);
 export const deleteAnnouncement = (id) => apiClient.delete(`/v1/announcements/${id}`);
+
+// --- WORKSPACE TOOLS (WHITEBOARD, MOM A4, KOP SURAT & ASISTEN AI) ---
+export const getWhiteboards = () => apiClient.get('/v1/tools/whiteboards');
+export const createWhiteboard = (data) => apiClient.post('/v1/tools/whiteboards', data);
+export const updateWhiteboard = (id, data) => apiClient.put(`/v1/tools/whiteboards/${id}`, data);
+export const deleteWhiteboard = (id) => apiClient.delete(`/v1/tools/whiteboards/${id}`);
+
+export const getMomLetterheads = () => apiClient.get('/v1/tools/letterheads');
+export const createMomLetterhead = (formData) =>
+    apiClient.post('/v1/tools/letterheads', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+export const updateMomLetterhead = (id, formData) =>
+    apiClient.post(`/v1/tools/letterheads/${id}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+export const deleteMomLetterhead = (id) => apiClient.delete(`/v1/tools/letterheads/${id}`);
+
+export const getMeetingNotes = () => apiClient.get('/v1/tools/meeting-notes');
+export const createMeetingNote = (data) => apiClient.post('/v1/tools/meeting-notes', data);
+export const updateMeetingNote = (id, data) => apiClient.put(`/v1/tools/meeting-notes/${id}`, data);
+export const deleteMeetingNote = (id) => apiClient.delete(`/v1/tools/meeting-notes/${id}`);
+export const uploadMomEvidence = (momId, file, caption = '') => {
+    const formData = new FormData();
+    formData.append('image', file);
+    if (caption) formData.append('caption', caption);
+    return apiClient.post(`/v1/tools/meeting-notes/${momId}/evidence`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+    });
+};
+export const deleteMomEvidence = (momId, evidenceId) =>
+    apiClient.delete(`/v1/tools/meeting-notes/${momId}/evidence/${evidenceId}`);
+
+export const getMomAiModels = () => apiClient.get('/v1/tools/mom/ai-models');
+export const generateMomWithAi = (payload) => apiClient.post('/v1/tools/mom/generate-ai', payload);

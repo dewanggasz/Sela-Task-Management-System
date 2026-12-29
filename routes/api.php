@@ -8,33 +8,31 @@ use App\Http\Controllers\Api\V1\TaskCommentController;
 use App\Http\Controllers\Api\V1\JournalController;
 use App\Http\Controllers\Api\V1\TaskAttachmentController;
 use App\Http\Controllers\Api\V1\AnnouncementController;
+use App\Http\Controllers\Api\V1\ProjectController;
+use App\Http\Controllers\Api\V1\LabelController;
+use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\HomeController;
+use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Resources\Api\V1\UserResource;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 
-/*
-|--------------------------------------------------------------------------
-| API Routes
-|--------------------------------------------------------------------------
-|
-| Here is where you can register API routes for your application. These
-| routes are loaded by the RouteServiceProvider and all of them will
-| be assigned to the "api" middleware group. Make something great!
-|
-*/
-
-// Rute untuk login (di luar middleware auth)
 Route::post('/login', function (Request $request) {
-    $credentials = $request->validate([
-        'email' => 'required|email',
-        'password' => 'required',
+    $loginInput = trim((string) ($request->input('login') ?? $request->input('email') ?? ''));
+
+    $request->merge(['login_identifier' => $loginInput]);
+    $request->validate([
+        'login_identifier' => 'required|string',
+        'password' => 'required|string',
     ]);
 
-    if (!Auth::attempt($credentials)) {
+    $field = filter_var($loginInput, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
+
+    if (!Auth::attempt([$field => $loginInput, 'password' => $request->input('password')])) {
         throw ValidationException::withMessages([
-            'email' => ['The provided credentials do not match our records.'],
+            'login' => ['Email/username atau password tidak sesuai.'],
         ]);
     }
 
@@ -43,18 +41,14 @@ Route::post('/login', function (Request $request) {
     $token = $user->createToken('api-token')->plainTextToken;
 
     return response()->json([
-        'user' => $user,
+        'user' => new UserResource($user),
         'token' => $token,
     ]);
 })->middleware('throttle:login');
 
-
-// Grup rute dengan prefix v1 dan middleware sanctum untuk otentikasi
 Route::middleware('auth:sanctum')->prefix('v1')->group(function () {
-    
-    // Rute Pengguna & Profil
-   Route::get('/user', function (Request $request) {
-        // Gunakan UserResource untuk memastikan 'role' disertakan
+    // Pengguna & Profil
+    Route::get('/user', function (Request $request) {
         return new UserResource($request->user());
     });
     Route::apiResource('users', UserController::class);
@@ -62,10 +56,35 @@ Route::middleware('auth:sanctum')->prefix('v1')->group(function () {
     Route::put('user/profile', [ProfileController::class, 'updateProfile']);
     Route::put('user/password', [ProfileController::class, 'updatePassword']);
 
-    // Rute Statistik
-    Route::get('statistics', [StatisticsController::class, 'index']);
+    // Beranda Personal (Home ala Asana)
+    Route::get('home', [HomeController::class, 'index']);
 
-    // --- RUTE UNTUK JURNAL PRIBADI ---
+    // Statistik & Export Laporan
+    Route::get('statistics', [StatisticsController::class, 'index']);
+    Route::get('exports/tasks', [ExportController::class, 'tasksCsv']);
+    Route::get('exports/kpi', [ExportController::class, 'kpiCsv']);
+
+    // Notifikasi In-App
+    Route::get('notifications', [NotificationController::class, 'index']);
+    Route::get('notifications/unread-count', [NotificationController::class, 'unreadCount']);
+    Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+    Route::post('notifications/{notification}/read', [NotificationController::class, 'markAsRead']);
+
+    // Projects / Boards, Custom Kanban Columns, Custom Fields, Favorite, & Templates
+    Route::apiResource('projects', ProjectController::class);
+    Route::post('projects/{project}/favorite', [ProjectController::class, 'toggleFavorite']);
+    Route::post('projects/{project}/clone', [ProjectController::class, 'cloneProject']);
+    Route::post('projects/{project}/columns', [ProjectController::class, 'storeColumn']);
+    Route::put('projects/{project}/columns/{column}', [ProjectController::class, 'updateColumn']);
+    Route::delete('projects/{project}/columns/{column}', [ProjectController::class, 'destroyColumn']);
+    Route::post('projects/{project}/columns/reorder', [ProjectController::class, 'reorderColumns']);
+    Route::post('projects/{project}/custom-fields', [ProjectController::class, 'storeCustomField']);
+    Route::delete('projects/{project}/custom-fields/{field}', [ProjectController::class, 'destroyCustomField']);
+
+    // Labels / Tags
+    Route::apiResource('labels', LabelController::class)->except(['show']);
+
+    // Jurnal Pribadi
     Route::prefix('journals')->group(function () {
         Route::get('/month/{year}/{month}', [JournalController::class, 'getMonthData']);
         Route::get('/day/{date}', [JournalController::class, 'getDayDetails']);
@@ -75,24 +94,37 @@ Route::middleware('auth:sanctum')->prefix('v1')->group(function () {
         Route::delete('/notes/{note}', [JournalController::class, 'deleteNote']);
     });
 
-    // Rute Tugas & Aktivitas
+    // Tugas, Kanban Reorder, Calendar, Archive, & Trash
     Route::get('tasks/board', [TaskController::class, 'board']);
+    Route::get('tasks/calendar', [TaskController::class, 'calendar']);
     Route::get('tasks/summary', [TaskController::class, 'summary']);
+    Route::get('tasks/trashed', [TaskController::class, 'trashed']);
+    Route::post('tasks/reorder', [TaskController::class, 'reorder']);
+    Route::post('tasks/bulk', [TaskController::class, 'bulkAction']);
+    Route::post('tasks/{id}/restore', [TaskController::class, 'restore']);
+    Route::delete('tasks/{id}/force', [TaskController::class, 'forceDelete']);
+    Route::post('tasks/{task}/duplicate', [TaskController::class, 'duplicate']);
+    Route::patch('tasks/{task}/toggle-status', [TaskController::class, 'toggleStatus']);
+    Route::post('tasks/{task}/submit-review', [TaskController::class, 'submitReview']);
+    Route::post('tasks/{task}/review', [TaskController::class, 'review']);
+    Route::post('tasks/{task}/dependencies', [TaskController::class, 'addDependency']);
+    Route::delete('tasks/{task}/dependencies/{dependency}', [TaskController::class, 'removeDependency']);
+    Route::post('tasks/{task}/archive', [TaskController::class, 'archive']);
+    Route::post('tasks/{task}/unarchive', [TaskController::class, 'unarchive']);
     Route::get('tasks/{task}/activities', [TaskController::class, 'activities']);
-    Route::post('tasks/{task}/updates', [TaskController::class, 'postUpdate']); // Pastikan ini ada jika Anda menggunakannya
+    Route::post('tasks/{task}/updates', [TaskController::class, 'postUpdate']);
     Route::apiResource('tasks', TaskController::class);
 
+    // Lampiran & Komentar
     Route::post('tasks/{task}/attachments', [TaskAttachmentController::class, 'store']);
     Route::delete('attachments/{attachment}', [TaskAttachmentController::class, 'destroy']);
-
-    // --- RUTE BARU UNTUK KOMENTAR ---
     Route::get('tasks/{task}/comments', [TaskCommentController::class, 'index']);
     Route::post('tasks/{task}/comments', [TaskCommentController::class, 'store']);
 
-    // --- 2. TAMBAHKAN RUTE BARU UNTUK PENGUMUMAN ---
+    // Pengumuman
     Route::apiResource('announcements', AnnouncementController::class);
 
-    // Rute Logout
+    // Logout
     Route::post('/logout', function (Request $request) {
         $request->user()->currentAccessToken()->delete();
         return response()->json(['message' => 'Logged out successfully']);

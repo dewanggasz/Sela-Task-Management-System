@@ -8,44 +8,32 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\Journal; // <-- Impor model Journal
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
-
-// PERBAIKAN: Menghapus 'implements FilamentUser' dan 'use' statement terkait
 class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable;
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array<int, string>
-     */
     protected $fillable = [
         'name',
+        'username',
         'email',
         'password',
-        'role', // Pastikan role bisa diisi
+        'role',
         'jabatan',
         'division',
         'profile_photo_path',
     ];
 
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var array<int, string>
-     */
     protected $hidden = [
         'password',
         'remember_token',
     ];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
+    protected $appends = [
+        'profile_photo_url',
+    ];
+
     protected function casts(): array
     {
         return [
@@ -54,54 +42,52 @@ class User extends Authenticatable
         ];
     }
 
-    /**
-     * Accessor untuk mendapatkan URL lengkap dari foto profil.
-     */
-    public function getProfilePhotoUrlAttribute()
+    public function getProfilePhotoUrlAttribute(): string
     {
         if ($this->profile_photo_path) {
             return Storage::url($this->profile_photo_path);
         }
 
-        // URL placeholder default jika tidak ada foto
-        // 
-        return 'https://ui-avatars.com/api/?name=' . urlencode($this->name) . '&color=7F9CF5&background=EBF4FF';
+        return 'https://ui-avatars.com/api/?name=' . urlencode($this->name ?? 'User') . '&color=7F9CF5&background=EBF4FF';
     }
 
-    /**
-     * Relasi untuk mendapatkan tugas yang DIBUAT oleh pengguna ini.
-     */
     public function createdTasks(): HasMany
     {
         return $this->hasMany(Task::class, 'user_id');
     }
 
-    // ===== PERUBAHAN: Tambahkan relasi ke Journal =====
-    /**
-     * Get the journals for the user.
-     */
+    public function assignedTasks(): HasMany
+    {
+        return $this->hasMany(Task::class, 'assignee_id');
+    }
+
+    public function projects(): BelongsToMany
+    {
+        return $this->belongsToMany(Project::class, 'project_user')
+            ->withPivot('role')
+            ->withTimestamps();
+    }
+
+    public function appNotifications(): HasMany
+    {
+        return $this->hasMany(AppNotification::class, 'user_id')->latest();
+    }
+
     public function journals(): HasMany
     {
         return $this->hasMany(Journal::class);
     }
-    // ===== AKHIR PERUBAHAN =====
 
     public function announcements(): HasMany
     {
         return $this->hasMany(Announcement::class, 'user_id');
     }
 
-    /**
-     * Cek apakah user punya hak admin (admin atau semi_admin)
-     */
     public function hasAdminPrivileges(): bool
     {
         return in_array($this->role, ['admin', 'semi_admin']);
     }
 
-    /**
-     * Cek apakah user adalah admin
-     */
     public function isAdmin(): bool
     {
         return $this->role === 'admin';

@@ -4,72 +4,190 @@ namespace App\Policies;
 
 use App\Models\Task;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
+use Illuminate\Support\Facades\DB;
 
 class TaskPolicy
 {
     /**
-     * Perform pre-authorization checks.
+     * Cache peran proyek per-user dalam 1 request untuk mencegah N+1 query saat meload ratusan kartu tugas.
+     * @var array<int, array<int, string>>
      */
-    public function before(User $user, string $ability): bool|null
+    private static array $projectRolesCache = [];
+
+    public static function clearCache(): void
     {
-        if ($user->hasAdminPrivileges()) {
+        self::$projectRolesCache = [];
+    }
+
+    public function before(User $user, string $ability): ?bool
+    {
+        if ($user->isAdmin()) {
             return true;
         }
 
         return null;
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
-    public function view(User $user, Task $task): bool
+    private function getUserProjectRoles(User $user): array
     {
-        return $user->id === $task->user_id || $task->collaborators()->where('users.id', $user->id)->exists();
+        if (!isset(self::$projectRolesCache[$user->id])) {
+            $rolesMap = DB::table('project_user')
+                ->where('user_id', $user->id)
+                ->pluck('role', 'project_id')
+                ->map(fn($r) => (string) $r)
+                ->all();
+
+            $ownedIds = DB::table('projects')
+                ->where('owner_id', $user->id)
+                ->whereNull('deleted_at')
+                ->pluck('id')
+                ->all();
+
+            foreach ($ownedIds as $pid) {
+                $rolesMap[(int) $pid] = 'owner';
+            }
+
+            self::$projectRolesCache[$user->id] = $rolesMap;
+        }
+
+        return self::$projectRolesCache[$user->id];
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
+    private function isProjectMember(User $user, Task $task, array $roles = ['owner', 'admin', 'member', 'viewer']): bool
+    {
+        if (!$task->project_id) {
+            return false;
+        }
+
+        $rolesMap = $this->getUserProjectRoles($user);
+        $userRole = $rolesMap[(int) $task->project_id] ?? null;
+
+        return $userRole !== null && in_array($userRole, $roles, true);
+    }
+
+    public function view(User $user, Task $task): bool
+    {
+        if ($user->id === $task->user_id || $user->id === $task->assignee_id) {
+            return true;
+        }
+
+        if ($task->collaborators()->where('users.id', $user->id)->exists()) {
+            return true;
+        }
+
+        if ($this->isProjectMember($user, $task)) {
+            return true;
+        }
+
+        if ($user->role === 'semi_admin') {
+            $ownerRole = $task->user?->role;
+            return in_array($ownerRole, ['employee', 'semi_admin']);
+        }
+
+        return false;
+    }
+
     public function create(User $user): bool
     {
         return true;
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, Task $task): bool
     {
-        $isEditor = $task->collaborators()
-                         ->where('users.id', $user->id)
-                         ->wherePivot('permission', 'edit')
-                         ->exists();
+        if ($user->id === $task->user_id || $user->id === $task->assignee_id) {
+            return true;
+        }
 
-        return $user->id === $task->user_id || $isEditor;
+        $isEditor = $task->collaborators()
+            ->where('users.id', $user->id)
+            ->wherePivot('permission', 'edit')
+            ->exists();
+
+        if ($isEditor) {
+            return true;
+        }
+
+        if ($this->isProjectMember($user, $task, ['owner', 'admin', 'member'])) {
+            return true;
+        }
+
+        if ($user->role === 'semi_admin' && $task->user?->role === 'employee') {
+            return true;
+        }
+
+        return false;
     }
 
     /**
-     * Determine whether the user can comment on the task.
-     * Aturan baru untuk otorisasi komentar.
+     * Hanya Admin, Pembuat Tugas, Project Owner/Admin, atau Semi-Admin (untuk tugas employee)
+     * yang boleh mengubah Tenggat (due_date), Tanggal Mulai (start_date), Bobot Tugas (story_points),
+     * dan pengaturan wajib approval — mencegah manipulasi KPI oleh PIC.
      */
+    public function manageSchedule(User $user, Task $task): bool
+    {
+        if ($user->id === $task->user_id) {
+            return true;
+        }
+
+        if ($this->isProjectMember($user, $task, ['owner', 'admin'])) {
+            return true;
+        }
+
+        if ($user->role === 'semi_admin' && $task->user?->role === 'employee') {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Hak untuk menyetujui atau meminta revisi hasil kerja (Approval).
+     */
+    public function approve(User $user, Task $task): bool
+    {
+        return $this->manageSchedule($user, $task);
+    }
+
     public function comment(User $user, Task $task): bool
     {
-        // Cek apakah user adalah kolaborator dengan izin 'edit' atau 'comment'
-        $isAllowedCollaborator = $task->collaborators()
-                         ->where('users.id', $user->id)
-                         ->whereIn('permission', ['edit', 'comment'])
-                         ->exists();
+        if ($user->id === $task->user_id || $user->id === $task->assignee_id) {
+            return true;
+        }
 
-        // User bisa berkomentar jika dia pembuat ATAU kolaborator yang diizinkan
-        return $user->id === $task->user_id || $isAllowedCollaborator;
+        $isAllowedCollaborator = $task->collaborators()
+            ->where('users.id', $user->id)
+            ->whereIn('task_user.permission', ['edit', 'comment'])
+            ->exists();
+
+        if ($isAllowedCollaborator) {
+            return true;
+        }
+
+        if ($this->isProjectMember($user, $task, ['owner', 'admin', 'member'])) {
+            return true;
+        }
+
+        if ($user->role === 'semi_admin' && in_array($task->user?->role, ['employee', 'semi_admin'])) {
+            return true;
+        }
+
+        return false;
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
     public function delete(User $user, Task $task): bool
     {
-        return $user->id === $task->user_id;
+        if ($user->id === $task->user_id) {
+            return true;
+        }
+
+        if ($this->isProjectMember($user, $task, ['owner', 'admin'])) {
+            return true;
+        }
+
+        if ($user->role === 'semi_admin' && $task->user?->role === 'employee') {
+            return true;
+        }
+
+        return false;
     }
 }

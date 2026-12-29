@@ -18,6 +18,7 @@ class ProfileController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'username' => ['sometimes', 'nullable', 'string', 'alpha_dash', 'min:3', 'max:60', \Illuminate\Validation\Rule::unique('users')->ignore($request->user()->id)],
         ]);
 
         $request->user()->update($validated);

@@ -1,87 +1,59 @@
 import React, { useState, useEffect } from "react"
-import { User, Mail, Shield, Briefcase, KeyRound, X } from "lucide-react"
+import Modal from "./Modal"
 
-// Komponen Input Field yang bisa digunakan kembali
-const FormInput = ({ icon: Icon, name, type, value, onChange, placeholder, error, required = false }) => (
+const Field = ({ label, name, type = "text", value, onChange, placeholder, error, required = false }) => (
   <div>
-    <label htmlFor={name} className="block text-sm font-medium text-slate-700 mb-1">
-      {placeholder}
-    </label>
-    <div className="relative">
-      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-        <Icon className="h-4 w-4 text-slate-400" />
-      </div>
-      <input
-        type={type}
-        name={name}
-        id={name}
-        value={value}
-        onChange={onChange}
-        required={required}
-        className={`block w-full rounded-lg border-slate-300 py-2.5 pl-10 pr-3 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500 transition-all ${
-          error ? "border-red-500 ring-red-500" : ""
-        }`}
-        placeholder={`Masukkan ${placeholder.toLowerCase()}`}
-      />
-    </div>
-    {error && <p className="mt-1 text-xs text-red-600">{error[0]}</p>}
-  </div>
-)
-
-// Komponen Select Dropdown
-const FormSelect = ({ icon: Icon, name, value, onChange, children, error, label }) => (
-  <div>
-    <label htmlFor={name} className="block text-sm font-medium text-slate-700 mb-1">
+    <label htmlFor={name} className="block text-xs font-medium text-[#1e1f21] mb-1">
       {label}
     </label>
-    <div className="relative">
-      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-        <Icon className="h-4 w-4 text-slate-400" />
-      </div>
-      <select
-        name={name}
-        id={name}
-        value={value}
-        onChange={onChange}
-        className={`block w-full appearance-none rounded-lg border-slate-300 bg-white py-2.5 pl-10 pr-8 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500 transition-all ${
-          error ? "border-red-500 ring-red-500" : ""
-        }`}
-      >
-        {children}
-      </select>
-    </div>
-    {error && <p className="mt-1 text-xs text-red-600">{error[0]}</p>}
+    <input
+      type={type}
+      name={name}
+      id={name}
+      value={value}
+      onChange={onChange}
+      required={required}
+      placeholder={placeholder}
+      className={`w-full px-3 py-2 rounded-lg border bg-white text-[13px] text-[#1e1f21] placeholder:text-[#8b8c8e] focus:outline-none focus:border-[#1e1f21] ${
+        error ? "border-[#f06a6a]" : "border-[#cfcbca]"
+      }`}
+    />
+    {error && <p className="mt-1 text-[11px] text-[#b42318]">{Array.isArray(error) ? error[0] : error}</p>}
   </div>
 )
 
-const UserForm = ({ isOpen, onClose, onSubmit, initialData }) => {
+export default function UserForm({ isOpen, onClose, onSubmit, initialData, currentUser }) {
   const [formData, setFormData] = useState({
     name: "",
+    username: "",
     email: "",
     role: "employee",
     jabatan: "",
+    division: "",
     password: "",
     password_confirmation: "",
   })
   const [errors, setErrors] = useState({})
+  const [submitting, setSubmitting] = useState(false)
 
   const isEditing = !!initialData
+  const isFullAdmin = currentUser?.role === "admin"
 
   useEffect(() => {
     if (isOpen) {
       setFormData({
         name: initialData?.name || "",
+        username: initialData?.username || "",
         email: initialData?.email || "",
         role: initialData?.role || "employee",
         jabatan: initialData?.jabatan || "",
+        division: initialData?.division || "",
         password: "",
         password_confirmation: "",
       })
-      setErrors({}) // Selalu reset error saat modal dibuka
+      setErrors({})
     }
   }, [initialData, isOpen])
-
-  if (!isOpen) return null
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -90,157 +62,99 @@ const UserForm = ({ isOpen, onClose, onSubmit, initialData }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-
-    // --- PERBAIKAN 1: Validasi Password di Frontend ---
-    // Reset error password sebelum validasi baru
-    setErrors(prev => ({...prev, password_confirmation: undefined}));
-
     if (formData.password && formData.password !== formData.password_confirmation) {
-        setErrors({
-            ...errors,
-            password_confirmation: ["Konfirmasi password tidak cocok."]
-        });
-        return; // Hentikan pengiriman jika password tidak cocok
+      setErrors({ password_confirmation: ["Konfirmasi password tidak cocok."] })
+      return
     }
-
+    setSubmitting(true)
+    setErrors({})
     try {
       await onSubmit(formData)
-      // --- PERBAIKAN 2: Tutup Form Setelah Berhasil ---
-      onClose(); 
+      onClose()
     } catch (error) {
-      if (error.response && error.response.data.errors) {
+      if (error.response?.data?.errors) {
         setErrors(error.response.data.errors)
       } else {
-        console.error("An unexpected error occurred:", error)
-        alert("Terjadi kesalahan yang tidak terduga.")
+        setErrors({ general: [error.response?.data?.message || "Gagal menyimpan pengguna."] })
       }
+    } finally {
+      setSubmitting(false)
     }
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-      onClick={onClose}
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={isEditing ? "Edit Pengguna" : "Tambah Pengguna Baru"}
+      subtitle="Pengguna dapat masuk menggunakan username atau alamat email."
     >
-      <div
-        className="relative w-full max-w-lg rounded-xl bg-white shadow-2xl m-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header Modal */}
-        <div className="flex items-center justify-between border-b border-slate-200 p-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-md">
-              <User className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-slate-800">{isEditing ? "Edit Pengguna" : "Tambah Pengguna Baru"}</h2>
-              <p className="text-sm text-slate-500">Isi detail pengguna di bawah ini.</p>
-            </div>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errors.general && (
+          <div className="p-2.5 rounded-lg bg-[#fdecec] border border-[#f5c2c2] text-xs text-[#b42318]">
+            {errors.general[0]}
           </div>
-          <button
-            onClick={onClose}
-            className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-all"
-          >
-            <X className="h-5 w-5" />
-          </button>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <Field label="Nama Lengkap" name="name" value={formData.name} onChange={handleChange} placeholder="Budi Santoso" error={errors.name} required />
+          <Field label="Username (opsional)" name="username" value={formData.username} onChange={handleChange} placeholder="budi_santoso" error={errors.username} />
         </div>
 
-        {/* Isi Form */}
-        <form onSubmit={handleSubmit}>
-          <div className="space-y-5 p-6 max-h-[70vh] overflow-y-auto">
-            <FormInput
-              icon={User}
-              name="name"
-              type="text"
-              value={formData.name}
-              onChange={handleChange}
-              placeholder="Nama Lengkap"
-              error={errors.name}
-              required
-            />
-            <FormInput
-              icon={Mail}
-              name="email"
-              type="email"
-              value={formData.email}
-              onChange={handleChange}
-              placeholder="Alamat Email"
-              error={errors.email}
-              required
-            />
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              <FormSelect
-                icon={Shield}
-                name="role"
-                value={formData.role}
-                onChange={handleChange}
-                error={errors.role}
-                label="Peran"
-              >
-                <option value="employee">Employee</option>
-                <option value="semi_admin">Semi Admin</option>
-                <option value="admin">Admin</option>
-              </FormSelect>
-              <FormInput
-                icon={Briefcase}
-                name="jabatan"
-                type="text"
-                value={formData.jabatan}
-                onChange={handleChange}
-                placeholder="Jabatan"
-                error={errors.jabatan}
-              />
-            </div>
-            <div className="border-t border-slate-200 pt-5">
-              <h3 className="text-base font-semibold text-slate-700 mb-1">Keamanan Akun</h3>
-              <p className="text-sm text-slate-500 mb-4">
-                {isEditing ? "Kosongkan jika tidak ingin mengubah password." : "Buat password yang kuat untuk pengguna baru."}
-              </p>
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <FormInput
-                  icon={KeyRound}
-                  name="password"
-                  type="password"
-                  value={formData.password}
-                  onChange={handleChange}
-                  placeholder="Password"
-                  error={errors.password}
-                  required={!isEditing}
-                />
-                <FormInput
-                  icon={KeyRound}
-                  name="password_confirmation"
-                  type="password"
-                  value={formData.password_confirmation}
-                  onChange={handleChange}
-                  placeholder="Konfirmasi Password"
-                  error={errors.password_confirmation}
-                  required={!isEditing || !!formData.password}
-                />
-              </div>
-            </div>
-          </div>
+        <Field label="Alamat Email" name="email" type="email" value={formData.email} onChange={handleChange} placeholder="budi@perusahaan.com" error={errors.email} required />
 
-          {/* Footer Modal (Tombol Aksi) */}
-          <div className="flex items-center justify-end gap-3 rounded-b-xl border-t border-slate-200 bg-slate-50 p-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg bg-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-300 transition-all"
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div>
+            <label htmlFor="role" className="block text-xs font-medium text-[#1e1f21] mb-1">
+              Peran
+            </label>
+            <select
+              id="role"
+              name="role"
+              value={formData.role}
+              onChange={handleChange}
+              disabled={!isFullAdmin}
+              className="w-full px-3 py-2 rounded-lg border border-[#cfcbca] bg-white text-[13px] text-[#1e1f21] disabled:bg-[#f5f3f3]"
             >
-              Batal
-            </button>
-            <button
-              type="submit"
-              className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 shadow-sm transition-all"
-            >
-              {isEditing ? "Simpan Perubahan" : "Buat Pengguna"}
-            </button>
+              <option value="employee">Employee</option>
+              {isFullAdmin && <option value="semi_admin">Semi Admin</option>}
+              {isFullAdmin && <option value="admin">Admin</option>}
+            </select>
           </div>
-        </form>
-      </div>
-    </div>
+          <Field label="Jabatan" name="jabatan" value={formData.jabatan} onChange={handleChange} placeholder="UI Designer" error={errors.jabatan} />
+          <Field label="Divisi" name="division" value={formData.division} onChange={handleChange} placeholder="IT / HR / Creative" error={errors.division} />
+        </div>
+
+        <div className="border-t border-[#edeae9] pt-3.5 space-y-3">
+          <div>
+            <p className="text-xs font-semibold text-[#1e1f21]">Keamanan Akun</p>
+            <p className="text-[11px] text-[#6d6e6f]">
+              {isEditing ? "Kosongkan jika tidak ingin mengganti password." : "Minimal 8 karakter."}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <Field label="Password" name="password" type="password" value={formData.password} onChange={handleChange} error={errors.password} required={!isEditing} />
+            <Field label="Konfirmasi Password" name="password_confirmation" type="password" value={formData.password_confirmation} onChange={handleChange} error={errors.password_confirmation} required={!isEditing || !!formData.password} />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-3 border-t border-[#edeae9]">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-lg border border-[#cfcbca] bg-white hover:bg-[#f5f3f3] text-[#1e1f21] text-xs font-medium"
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="px-4 py-2 rounded-lg bg-[#1F4D3A] hover:bg-[#173B2C] text-[#F7F5EF] text-xs font-semibold disabled:opacity-50"
+          >
+            {submitting ? "Menyimpan..." : isEditing ? "Simpan Perubahan" : "Buat Pengguna"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }
-
-export default UserForm

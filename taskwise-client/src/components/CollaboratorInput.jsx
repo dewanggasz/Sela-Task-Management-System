@@ -1,100 +1,109 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect } from "react"
+import { X, Users } from "lucide-react"
 
 export default function CollaboratorInput({ allUsers = [], collaborators = [], setCollaborators, currentUser }) {
-  const [searchTerm, setSearchTerm] = useState('');
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const wrapperRef = useRef(null);
+  const [searchTerm, setSearchTerm] = useState("")
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false)
+  const wrapperRef = useRef(null)
 
-  // Filter user yang bisa dipilih (belum menjadi kolaborator dan bukan user saat ini)
-  const filteredUsers = allUsers.filter(user =>
-    user.id !== currentUser?.id &&
-    !collaborators.some(c => c.user_id === user.id) &&
-    user.name.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredUsers = allUsers.filter(
+    (user) =>
+      user.id !== currentUser?.id &&
+      !collaborators.some((c) => c.user_id === user.id) &&
+      (user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (user.username && user.username.toLowerCase().includes(searchTerm.toLowerCase())))
+  )
 
-  // Fungsi untuk menambahkan kolaborator baru
   const addCollaborator = (user) => {
-    // Default izin adalah 'view'
-    setCollaborators([...collaborators, { user_id: user.id, name: user.name, permission: 'view' }]);
-    setSearchTerm('');
-    setIsDropdownOpen(false);
-  };
+    setCollaborators([...collaborators, { user_id: user.id, name: user.name, permission: "view" }])
+    setSearchTerm("")
+    setIsDropdownOpen(false)
+  }
 
-  // Fungsi untuk menghapus kolaborator
   const removeCollaborator = (userId) => {
-    setCollaborators(collaborators.filter(c => c.user_id !== userId));
-  };
+    setCollaborators(collaborators.filter((c) => c.user_id !== userId))
+  }
 
-  // Fungsi untuk mengubah izin kolaborator
   const updatePermission = (userId, permission) => {
-    setCollaborators(collaborators.map(c =>
-      c.user_id === userId ? { ...c, permission } : c
-    ));
-  };
+    setCollaborators(collaborators.map((c) => (c.user_id === userId ? { ...c, permission } : c)))
+  }
 
-  // Menutup dropdown jika klik di luar komponen
   useEffect(() => {
-    function handleClickOutside(event) {
+    const handleClickOutside = (event) => {
       if (wrapperRef.current && !wrapperRef.current.contains(event.target)) {
-        setIsDropdownOpen(false);
+        setIsDropdownOpen(false)
       }
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [wrapperRef]);
+    document.addEventListener("mousedown", handleClickOutside)
+    return () => document.removeEventListener("mousedown", handleClickOutside)
+  }, [])
 
   return (
     <div ref={wrapperRef}>
-      <label className="block text-gray-700 mb-2">Kolaborator</label>
-      {/* Daftar kolaborator yang sudah ditambahkan */}
-      <div className="flex flex-wrap gap-2 mb-2 p-2 border rounded-lg bg-gray-50 min-h-[40px]">
-        {collaborators.map(collab => (
-          <div key={collab.user_id} className="bg-blue-100 text-blue-800 px-2 py-1 rounded-full flex items-center gap-2 text-sm">
-            <span>{collab.name}</span>
-            {/* Dropdown untuk izin dengan opsi baru */}
-            <select
-              value={collab.permission}
-              onChange={(e) => updatePermission(collab.user_id, e.target.value)}
-              className="bg-transparent border-none focus:ring-0 text-blue-800 text-xs"
-            >
-              <option value="view">Bisa Lihat</option>
-              <option value="comment">Bisa Komentar</option>
-              <option value="edit">Bisa Edit</option>
-            </select>
-            <button type="button" onClick={() => removeCollaborator(collab.user_id)} className="font-bold">×</button>
-          </div>
-        ))}
-      </div>
+      <label className="block text-xs font-medium text-[#1e1f21] mb-1.5 flex items-center gap-1.5">
+        <Users className="w-3.5 h-3.5 text-[#6d6e6f]" aria-hidden="true" />
+        Kolaborator & Izin Akses
+      </label>
 
-      {/* Input untuk mencari dan menambahkan kolaborator baru */}
+      {collaborators.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-2 p-2 border border-[#edeae9] rounded-lg bg-[#f9f8f8]">
+          {collaborators.map((collab) => (
+            <div
+              key={collab.user_id}
+              className="bg-white border border-[#e5e2e1] text-[#1e1f21] pl-2.5 pr-1.5 py-1 rounded-full flex items-center gap-1.5 text-xs"
+            >
+              <span className="font-medium">{collab.name}</span>
+              <select
+                value={collab.permission}
+                onChange={(e) => updatePermission(collab.user_id, e.target.value)}
+                aria-label={`Izin untuk ${collab.name}`}
+                className="bg-[#f5f3f3] border-none rounded px-1.5 py-0.5 text-[11px] text-[#6d6e6f] focus:outline-none"
+              >
+                <option value="view">Lihat</option>
+                <option value="comment">Komentar</option>
+                <option value="edit">Edit</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => removeCollaborator(collab.user_id)}
+                aria-label={`Hapus ${collab.name}`}
+                className="p-0.5 text-[#8b8c8e] hover:text-[#1e1f21] rounded-full"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="relative">
         <input
           type="text"
           value={searchTerm}
           onChange={(e) => {
-            setSearchTerm(e.target.value);
-            setIsDropdownOpen(true);
+            setSearchTerm(e.target.value)
+            setIsDropdownOpen(true)
           }}
           onFocus={() => setIsDropdownOpen(true)}
-          placeholder="Tambah kolaborator berdasarkan nama..."
-          className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+          placeholder="Cari nama atau username untuk ditambahkan sebagai kolaborator..."
+          className="w-full px-3 py-2 border border-[#cfcbca] rounded-lg text-[13px] text-[#1e1f21] placeholder:text-[#8b8c8e] focus:outline-none focus:border-[#1e1f21]"
         />
         {isDropdownOpen && filteredUsers.length > 0 && (
-          <div className="absolute z-10 w-full mt-1 bg-white border rounded-lg shadow-lg max-h-40 overflow-y-auto">
-            {filteredUsers.map(user => (
-              <div
+          <div className="absolute z-20 w-full mt-1 bg-white border border-[#e5e2e1] rounded-lg shadow-lg max-h-44 overflow-y-auto custom-scrollbar py-1">
+            {filteredUsers.map((user) => (
+              <button
                 key={user.id}
+                type="button"
                 onClick={() => addCollaborator(user)}
-                className="px-4 py-2 hover:bg-gray-100 cursor-pointer"
+                className="w-full text-left px-3 py-2 hover:bg-[#f5f3f3] text-xs flex items-center justify-between gap-2"
               >
-                {user.name}
-              </div>
+                <span className="font-medium text-[#1e1f21]">{user.name}</span>
+                {user.jabatan && <span className="text-[#8b8c8e] truncate">{user.jabatan}</span>}
+              </button>
             ))}
           </div>
         )}
       </div>
     </div>
-  );
+  )
 }

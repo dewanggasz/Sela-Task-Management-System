@@ -1,160 +1,57 @@
-"use client"
-
-import React, { useState, useEffect, useCallback, useRef } from "react"
+import React, { useState, useEffect, useCallback } from "react"
 import { getUsers, createUser, updateUser, deleteUser } from "../services/api"
 import UserForm from "../components/UserForm"
-import {
-  Plus,
-  Edit,
-  Trash2,
-  ChevronLeft,
-  ChevronRight,
-  Users,
-  Shield,
-  User,
-  Mail,
-  Crown,
-  UserCheck,
-  AlertTriangle,
-  Filter as FilterIcon,
-  ArrowDownUp,
-  Briefcase,
-  ChevronDown,
-} from "lucide-react"
+import { Plus, Pencil, Trash2, ChevronLeft, ChevronRight, Users, AlertTriangle } from "lucide-react"
 
-// --- HOOK & KOMPONEN HELPER ---
 function useDebounce(value, delay) {
   const [debouncedValue, setDebouncedValue] = useState(value)
   useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedValue(value)
-    }, delay)
-    return () => {
-      clearTimeout(handler)
-    }
+    const handler = setTimeout(() => setDebouncedValue(value), delay)
+    return () => clearTimeout(handler)
   }, [value, delay])
   return debouncedValue
 }
 
-const CustomSelect = ({ options, value, onChange, placeholder, icon: Icon, className = "" }) => {
-  const [isOpen, setIsOpen] = useState(false)
-  const selectRef = useRef(null)
-  const selectedOption = options.find((option) => option.value === value)
-  useEffect(() => {
-    const handleClickOutside = (event) => { if (selectRef.current && !selectRef.current.contains(event.target)) setIsOpen(false) }
-    document.addEventListener("mousedown", handleClickOutside)
-    return () => document.removeEventListener("mousedown", handleClickOutside)
-  }, [])
-  const handleOptionClick = (optionValue) => { onChange(optionValue); setIsOpen(false) }
-  return (
-    <div className={`relative ${className}`} ref={selectRef}>
-      <button type="button" onClick={() => setIsOpen(!isOpen)} className="w-full flex items-center justify-between px-3 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white hover:bg-slate-50 group min-h-[40px]">
-        <span className="flex items-center gap-2">
-          {Icon && <Icon className="h-4 w-4 text-slate-500 group-hover:text-slate-700" />}
-          <span className="font-medium text-slate-700 text-sm truncate">{selectedOption ? selectedOption.label : placeholder}</span>
-        </span>
-        <ChevronDown className={`h-4 w-4 text-slate-400 transition-all group-hover:text-slate-600 flex-shrink-0 ${isOpen ? "rotate-180" : ""}`} />
-      </button>
-      {isOpen && (
-        <ul className="absolute z-30 w-full bg-white border border-slate-300 rounded-lg shadow-lg mt-1 max-h-60 overflow-auto">
-          {options.map((option) => (<li key={option.value} onClick={() => handleOptionClick(option.value)} className={`px-3 py-2.5 text-sm cursor-pointer transition-all ${option.value === value ? "bg-blue-50 font-semibold text-blue-900" : "text-slate-700 hover:bg-slate-50"}`}>{option.label}</li>))}
-        </ul>
-      )}
-    </div>
-  )
-}
-
-const Avatar = ({ user }) => {
-  const initials = user.name?.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2) || "??"
-  return (
-    <div className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-100 to-blue-200 border border-blue-300 flex items-center justify-center font-semibold text-blue-700 overflow-hidden flex-shrink-0">
-      {user.profile_photo_url ? (<img src={user.profile_photo_url} alt={user.name} className="w-full h-full object-cover" title={user.name}/>) : (<span title={user.name}>{initials}</span>)}
-    </div>
-  )
-}
-
 const RoleBadge = ({ role }) => {
-  const roleConfig = {
-    admin: { label: "Admin", color: "bg-gradient-to-r from-purple-100 to-purple-200 text-purple-800 border-purple-300", icon: Crown },
-    semi_admin: { label: "Semi Admin", color: "bg-gradient-to-r from-amber-100 to-amber-200 text-amber-800 border-amber-300", icon: UserCheck },
-    employee: { label: "Employee", color: "bg-gradient-to-r from-blue-100 to-blue-200 text-blue-800 border-blue-300", icon: User },
+  const cfg = {
+    admin: { label: "Admin", cls: "bg-[#1F4D3A] text-[#F7F5EF]" },
+    semi_admin: { label: "Semi Admin", cls: "bg-[#F7B896] text-[#202B28]" },
+    employee: { label: "Employee", cls: "bg-[#E6F0EA] text-[#202B28]" },
   }
-  const config = roleConfig[role] || roleConfig.employee
-  const IconComponent = config.icon
-  return (
-    <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border shadow-sm ${config.color}`}>
-      <IconComponent className="h-3 w-3" />
-      {config.label}
-    </span>
-  )
+  const c = cfg[role] || cfg.employee
+  return <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${c.cls}`}>{c.label}</span>
 }
 
-const Pagination = ({ meta, onPageChange }) => {
-  if (!meta || meta.last_page <= 1) return null
-  const getVisiblePages = () => {
-    const current = meta.current_page, total = meta.last_page, delta = 2, range = [], rangeWithDots = [];
-    for (let i = Math.max(2, current - delta); i <= Math.min(total - 1, current + delta); i++) { range.push(i) }
-    if (current - delta > 2) { rangeWithDots.push(1, "...") } else { rangeWithDots.push(1) }
-    rangeWithDots.push(...range);
-    if (current + delta < total - 1) { rangeWithDots.push("...", total) } else if (total > 1) { rangeWithDots.push(total) }
-    return rangeWithDots;
-  }
-  return (
-    <div className="mt-8 pt-6 border-t border-slate-200">
-      <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
-        <p className="text-sm text-slate-600 font-medium">Menampilkan <span className="text-slate-900 font-semibold">{meta.from}</span> - <span className="text-slate-900 font-semibold">{meta.to}</span> dari <span className="text-slate-900 font-semibold">{meta.total}</span> hasil</p>
-        <div className="flex items-center space-x-1">
-          <button onClick={() => onPageChange(meta.current_page - 1)} disabled={meta.current_page === 1} className="px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 shadow-sm"><ChevronLeft className="h-4 w-4" /></button>
-          <div className="flex items-center space-x-1">
-            {getVisiblePages().map((page, index) => page === "..." ? (<span key={index} className="px-2 py-2 text-slate-400 font-medium text-sm">...</span>) : (<button key={page} onClick={() => onPageChange(page)} className={`px-3 py-2 text-sm font-medium rounded-lg transition-all ${page === meta.current_page ? "bg-blue-600 text-white shadow-md" : "text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 shadow-sm"}`}>{page}</button>))}
-          </div>
-          <button onClick={() => onPageChange(meta.current_page + 1)} disabled={meta.current_page === meta.last_page} className="px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 shadow-sm"><ChevronRight className="h-4 w-4" /></button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-const ActionButtons = ({ user, onEdit, onDelete }) => (
-  <div className="flex items-center justify-end space-x-2">
-    <button onClick={() => onEdit(user)} className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all group" title="Edit Pengguna"><Edit className="h-4 w-4 group-hover:scale-110 transition-transform" /></button>
-    <button onClick={() => onDelete(user.id)} className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all group" title="Hapus Pengguna"><Trash2 className="h-4 w-4 group-hover:scale-110 transition-transform" /></button>
-  </div>
-)
-
-// --- KOMPONEN UTAMA ---
-
-const UserManagementPage = () => {
+export default function UserManagementPage({ currentUser }) {
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingUser, setEditingUser] = useState(null)
   const [paginationMeta, setPaginationMeta] = useState(null)
-  
-  const [roleFilter, setRoleFilter] = useState('all');
-  const [jabatanFilter, setJabatanFilter] = useState('');
-  const [sortBy, setSortBy] = useState('name_asc');
-  const [currentPage, setCurrentPage] = useState(1);
 
-  const debouncedJabatanFilter = useDebounce(jabatanFilter, 500);
+  const [roleFilter, setRoleFilter] = useState("all")
+  const [jabatanFilter, setJabatanFilter] = useState("")
+  const [sortBy, setSortBy] = useState("name_asc")
+  const [currentPage, setCurrentPage] = useState(1)
+
+  const debouncedJabatanFilter = useDebounce(jabatanFilter, 350)
+  const isFullAdmin = currentUser?.role === "admin"
 
   const fetchUsers = useCallback(async () => {
     try {
       setLoading(true)
-      const params = {
+      const response = await getUsers({
         page: currentPage,
         role: roleFilter,
         sort_by: sortBy,
         jabatan: debouncedJabatanFilter,
-      };
-      const response = await getUsers(params);
-      setUsers(response.data.data)
+      })
+      setUsers(response.data.data || [])
       setPaginationMeta(response.data.meta)
       setError(null)
-    } catch (err) {
+    } catch {
       setError("Gagal memuat data pengguna. Anda mungkin tidak memiliki akses.")
-      console.error(err)
     } finally {
       setLoading(false)
     }
@@ -164,172 +61,247 @@ const UserManagementPage = () => {
     fetchUsers()
   }, [fetchUsers])
 
-  const handlePageChange = (newPage) => {
-    if (paginationMeta && newPage > 0 && newPage <= paginationMeta.last_page) {
-      setCurrentPage(newPage)
-    }
-  }
-
-  const handleOpenModal = (user = null) => { setEditingUser(user); setIsModalOpen(true) }
-  const handleCloseModal = () => { setIsModalOpen(false); setEditingUser(null) }
-
   const handleSubmit = async (userData) => {
-    const dataToSend = { ...userData };
-    if (editingUser && !dataToSend.password) {
-      delete dataToSend.password;
-      delete dataToSend.password_confirmation;
+    const payload = { ...userData }
+    if (editingUser && !payload.password) {
+      delete payload.password
+      delete payload.password_confirmation
     }
-    if (editingUser) {
-      await updateUser(editingUser.id, dataToSend);
-    } else {
-      await createUser(dataToSend);
-    }
-    handleCloseModal();
-    fetchUsers();
+    if (!payload.username) delete payload.username
+    if (editingUser) await updateUser(editingUser.id, payload)
+    else await createUser(payload)
+    setIsModalOpen(false)
+    setEditingUser(null)
+    fetchUsers()
   }
 
   const handleDelete = async (userId) => {
-    if (window.confirm("Apakah Anda yakin ingin menghapus pengguna ini?")) {
-      try {
-        await deleteUser(userId);
-        if (users.length === 1 && currentPage > 1) {
-          setCurrentPage(currentPage - 1);
-        } else {
-          fetchUsers();
-        }
-      } catch (error) {
-        alert("Gagal menghapus pengguna.");
-        console.error(error);
-      }
+    if (!window.confirm("Yakin hapus pengguna ini?")) return
+    try {
+      await deleteUser(userId)
+      fetchUsers()
+    } catch (err) {
+      alert(err.response?.data?.message || "Gagal menghapus pengguna.")
     }
   }
-  
-  const roleOptions = [ { value: 'all', label: 'Semua Peran' }, { value: 'admin', label: 'Admin' }, { value: 'semi_admin', label: 'Semi Admin' }, { value: 'employee', label: 'Employee' } ];
-  const sortOptions = [
-    { value: 'name_asc', label: 'Nama (A-Z)' }, { value: 'name_desc', label: 'Nama (Z-A)' },
-    { value: 'jabatan_asc', label: 'Jabatan (A-Z)' }, { value: 'jabatan_desc', label: 'Jabatan (Z-A)' },
-  ];
 
-  if (loading && !paginationMeta) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-slate-200 border-t-blue-600 rounded-full animate-spin mx-auto"></div>
-          <p className="mt-4 text-lg font-semibold text-slate-900">Memuat data pengguna...</p>
-        </div>
-      </div>
-    )
-  }
+  const canManageTarget = (target) => isFullAdmin || target.role === "employee"
 
   if (error) {
     return (
-      <div className="p-6 bg-red-50 border border-red-200 rounded-xl">
-        <div className="flex items-center gap-3">
-          <AlertTriangle className="h-5 w-5 text-red-600" />
-          <div>
-            <h3 className="font-semibold text-red-900">Terjadi Kesalahan</h3>
-            <p className="text-red-700">{error}</p>
-          </div>
-        </div>
+      <div className="p-4 bg-[#fdecec] border border-[#f5c2c2] rounded-lg flex items-center gap-2.5 text-[#b42318] text-sm">
+        <AlertTriangle className="h-4 w-4" />
+        <span>{error}</span>
       </div>
     )
   }
 
   return (
-    <div>
-      {/* Header */}
-      <div className="mb-8">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div className="space-y-3">
-            <h1 className="text-3xl lg:text-4xl font-bold text-slate-900 tracking-tight flex items-center gap-3">
-              <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg"><Users className="h-5 w-5 text-white" /></div>
-              Manajemen Pengguna
-            </h1>
-            <p className="text-slate-600 text-base font-medium max-w-2xl leading-relaxed">Kelola akun pengguna, peran, dan hak akses dalam sistem</p>
+    <div className="space-y-5">
+      <div className="pb-4 border-b border-[#edeae9] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <Users className="w-5 h-5 text-[#1e1f21]" />
+          <div>
+            <h1 className="text-xl font-semibold text-[#1e1f21] tracking-tight">Tim & Pengguna</h1>
+            <p className="text-xs text-[#6d6e6f]">
+              {isFullAdmin
+                ? "Kelola anggota, username login, divisi, dan peran akses."
+                : "Sebagai Semi-Admin, Anda mengelola akun Karyawan."}
+            </p>
           </div>
-          <button onClick={() => handleOpenModal()} className="inline-flex items-center px-6 py-3 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-all shadow-md hover:shadow-lg hover:scale-105 group">
-            <Plus className="h-4 w-4 mr-2 group-hover:rotate-90 transition-transform" />
-            Tambah Pengguna
-          </button>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            setEditingUser(null)
+            setIsModalOpen(true)
+          }}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1F4D3A] hover:bg-[#173B2C] text-[#F7F5EF] text-xs font-semibold"
+        >
+          <Plus className="w-3.5 h-3.5" /> Tambah Pengguna
+        </button>
       </div>
 
-      {/* Kontrol Filter & Sort */}
-      <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <CustomSelect options={roleOptions} value={roleFilter} onChange={(v) => { setRoleFilter(v); setCurrentPage(1); }} placeholder="Filter Peran" icon={FilterIcon} />
-        <CustomSelect options={sortOptions} value={sortBy} onChange={(v) => { setSortBy(v); setCurrentPage(1); }} placeholder="Urutkan" icon={ArrowDownUp} />
-        <div className="relative">
-          <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3"><Briefcase className="h-4 w-4 text-slate-400" /></div>
-          <input
-            id="jabatan-filter"
-            name="jabatan_filter"
-            type="text"
-            placeholder="Cari berdasarkan jabatan..."
-            value={jabatanFilter}
-            onChange={(e) => { setJabatanFilter(e.target.value); setCurrentPage(1); }}
-            className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white hover:bg-slate-50 placeholder:text-slate-400 font-medium"
-          />
-        </div>
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          aria-label="Filter Peran"
+          value={roleFilter}
+          onChange={(e) => {
+            setRoleFilter(e.target.value)
+            setCurrentPage(1)
+          }}
+          className="px-3 py-1.5 rounded-lg border border-[#e5e2e1] bg-white text-xs text-[#1e1f21]"
+        >
+          {isFullAdmin ? (
+            <>
+              <option value="all">Semua Peran</option>
+              <option value="admin">Admin</option>
+              <option value="semi_admin">Semi Admin</option>
+              <option value="employee">Employee</option>
+            </>
+          ) : (
+            <option value="employee">Employee</option>
+          )}
+        </select>
+
+        <select
+          aria-label="Urutkan"
+          value={sortBy}
+          onChange={(e) => {
+            setSortBy(e.target.value)
+            setCurrentPage(1)
+          }}
+          className="px-3 py-1.5 rounded-lg border border-[#e5e2e1] bg-white text-xs text-[#1e1f21]"
+        >
+          <option value="name_asc">Nama (A-Z)</option>
+          <option value="name_desc">Nama (Z-A)</option>
+          <option value="jabatan_asc">Jabatan (A-Z)</option>
+          <option value="jabatan_desc">Jabatan (Z-A)</option>
+        </select>
+
+        <input
+          type="text"
+          placeholder="Filter jabatan..."
+          value={jabatanFilter}
+          onChange={(e) => {
+            setJabatanFilter(e.target.value)
+            setCurrentPage(1)
+          }}
+          className="px-3 py-1.5 rounded-lg border border-[#e5e2e1] bg-white text-xs text-[#1e1f21] w-48 focus:outline-none focus:border-[#1e1f21]"
+        />
       </div>
 
-      {/* Tabel */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-        <div className="hidden lg:block">
-          <div className="overflow-x-auto">
-            <table className="min-w-full table-fixed">
-              <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b border-slate-200">
+      {/* Flat Asana Table */}
+      <div className="bg-white border border-[#e5e2e1] rounded-lg overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-[#edeae9] text-[13px]">
+            <thead className="bg-[#faf9f8]">
+              <tr>
+                <th className="px-5 py-2.5 text-left text-xs font-medium text-[#6d6e6f]">Anggota</th>
+                <th className="px-4 py-2.5 text-left text-xs font-medium text-[#6d6e6f]">Username / Email</th>
+                <th className="px-4 py-2.5 text-left text-xs font-medium text-[#6d6e6f]">Jabatan & Divisi</th>
+                <th className="px-4 py-2.5 text-left text-xs font-medium text-[#6d6e6f]">Peran</th>
+                <th className="px-5 py-2.5 text-right text-xs font-medium text-[#6d6e6f]">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#edeae9]">
+              {loading && users.length === 0 ? (
                 <tr>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[300px]"><div className="flex items-center gap-2"><User className="h-3.5 w-3.5" />Pengguna</div></th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[250px]"><div className="flex items-center gap-2"><Mail className="h-3.5 w-3.5" />Email</div></th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[200px]"><div className="flex items-center gap-2"><Briefcase className="h-3.5 w-3.5" />Jabatan</div></th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[150px]"><div className="flex items-center gap-2"><Shield className="h-3.5 w-3.5" />Peran</div></th>
-                  <th className="px-6 py-4 text-right text-xs font-semibold text-slate-600 uppercase tracking-wide w-[120px]">Aksi</th>
+                  <td colSpan={5} className="py-12 text-center text-xs text-[#6d6e6f]">
+                    Memuat anggota tim...
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-slate-100">
-                {users.map((user, index) => (
-                  <tr key={user.id} className="hover:bg-slate-50 transition-all group" style={{ animationDelay: `${index * 50}ms` }}>
-                    <td className="px-6 py-4 w-[300px]">
-                        <div className="flex items-center gap-3">
-                            <Avatar user={user} />
-                            <div className="font-semibold text-slate-900 truncate">{user.name}</div>
-                        </div>
+              ) : users.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center text-xs text-[#8b8c8e]">
+                    Tidak ada pengguna ditemukan.
+                  </td>
+                </tr>
+              ) : (
+                users.map((u) => (
+                  <tr key={u.id} className="hover:bg-[#f9f8f8]">
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-2.5">
+                        <img
+                          src={u.profile_photo_url}
+                          alt={u.name}
+                          width={28}
+                          height={28}
+                          className="w-7 h-7 rounded-full object-cover border border-[#e5e2e1]"
+                        />
+                        <span className="font-medium text-[#1e1f21]">{u.name}</span>
+                      </div>
                     </td>
-                    <td className="px-6 py-4 w-[250px]"><div className="text-sm text-slate-600 truncate" title={user.email}>{user.email}</div></td>
-                    <td className="px-6 py-4 w-[200px]"><div className="text-sm text-slate-600 truncate" title={user.jabatan}>{user.jabatan || '-'}</div></td>
-                    <td className="px-6 py-4 w-[150px]"><RoleBadge role={user.role} /></td>
-                    <td className="px-6 py-4 text-right w-[120px]"><ActionButtons user={user} onEdit={handleOpenModal} onDelete={handleDelete} /></td>
+                    <td className="px-4 py-3">
+                      <p className="text-xs font-medium text-[#1e1f21]">@{u.username || "-"}</p>
+                      <p className="text-[11px] text-[#6d6e6f]">{u.email}</p>
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="text-xs text-[#1e1f21]">{u.jabatan || "-"}</p>
+                      {u.division && <p className="text-[11px] text-[#8b8c8e]">{u.division}</p>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <RoleBadge role={u.role} />
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      {canManageTarget(u) ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingUser(u)
+                              setIsModalOpen(true)
+                            }}
+                            aria-label={`Edit ${u.name}`}
+                            className="p-1.5 rounded hover:bg-[#ebe8e7] text-[#6d6e6f] hover:text-[#1e1f21]"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          {u.id !== currentUser?.id && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(u.id)}
+                              aria-label={`Hapus ${u.name}`}
+                              className="p-1.5 rounded hover:bg-[#fdecec] text-[#6d6e6f] hover:text-[#b42318]"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-[#8b8c8e]">Terlindungi</span>
+                      )}
+                    </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
-        <div className="grid grid-cols-1 gap-4 lg:hidden p-4">
-          {users.map((user) => (
-            <div key={user.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <Avatar user={user} />
-                  <div>
-                    <h3 className="font-semibold text-slate-900 truncate">{user.name}</h3>
-                    <p className="text-sm text-slate-600 truncate">{user.email}</p>
-                  </div>
-                </div>
-                <RoleBadge role={user.role} />
-              </div>
-              <div className="text-sm text-slate-700 mb-4 p-2.5 bg-slate-50 rounded-lg"><span className="font-semibold">Jabatan:</span> {user.jabatan || 'Tidak ada'}</div>
-              <div className="flex justify-end pt-3 border-t border-slate-100"><ActionButtons user={user} onEdit={handleOpenModal} onDelete={handleDelete} /></div>
+
+        {paginationMeta && paginationMeta.last_page > 1 && (
+          <div className="px-5 py-3 border-t border-[#edeae9] flex items-center justify-between text-xs text-[#6d6e6f]">
+            <span>
+              {paginationMeta.from} - {paginationMeta.to} dari {paginationMeta.total} pengguna
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={paginationMeta.current_page === 1}
+                onClick={() => setCurrentPage((p) => p - 1)}
+                aria-label="Halaman sebelumnya"
+                className="p-1.5 rounded border border-[#e5e2e1] bg-white hover:bg-[#f5f3f3] disabled:opacity-40"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-2 font-medium text-[#1e1f21]">
+                {paginationMeta.current_page} / {paginationMeta.last_page}
+              </span>
+              <button
+                type="button"
+                disabled={paginationMeta.current_page === paginationMeta.last_page}
+                onClick={() => setCurrentPage((p) => p + 1)}
+                aria-label="Halaman berikutnya"
+                className="p-1.5 rounded border border-[#e5e2e1] bg-white hover:bg-[#f5f3f3] disabled:opacity-40"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
             </div>
-          ))}
-        </div>
-        <div className="px-6 mb-10">
-          <Pagination meta={paginationMeta} onPageChange={handlePageChange} />
-        </div>
+          </div>
+        )}
       </div>
-      <UserForm isOpen={isModalOpen} onClose={handleCloseModal} onSubmit={handleSubmit} initialData={editingUser} />
+
+      <UserForm
+        isOpen={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false)
+          setEditingUser(null)
+        }}
+        onSubmit={handleSubmit}
+        initialData={editingUser}
+        currentUser={currentUser}
+      />
     </div>
   )
 }
-
-export default UserManagementPage

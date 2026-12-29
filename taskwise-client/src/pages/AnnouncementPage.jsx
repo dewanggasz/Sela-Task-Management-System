@@ -1,484 +1,380 @@
-"use client"
-
 import React, { useState, useEffect, useMemo, useCallback } from "react"
-// Impor API dan Komponen
-// --- PERBAIKAN: Mengubah ke path relatif yang benar ---
-import { getAnnouncements, createAnnouncement, updateAnnouncement, deleteAnnouncement } from "../services/api.js"
-import { ChevronLeft, ChevronRight, Plus, X, Loader2, Calendar, Trash2, User, Clock, Palette } from "lucide-react"
-import Modal from "../components/Modal.jsx" // Menggunakan Modal yang ada
+import { getAnnouncements, createAnnouncement, updateAnnouncement, deleteAnnouncement } from "../services/api"
+import { ChevronLeft, ChevronRight, Plus, Loader2, Trash2, User, CalendarDays } from "lucide-react"
+import Modal from "../components/Modal"
 
-// --- Helper ---
-const DAY_NAMES = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const DAY_NAMES = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"]
 const MONTH_NAMES = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-  "Juli", "Agustus", "September", "Oktober", "November", "Desember"
-];
-
-const EventChip = ({ event, onClick }) => (
-  <button
-    onClick={onClick}
-    style={{ backgroundColor: event.color || '#3b82f6' }}
-    className="w-full text-left px-2 py-0.5 rounded text-white text-xs font-medium truncate hover:opacity-80 transition-opacity"
-    title={event.title}
-  >
-    {event.title}
-  </button>
-);
-
-const DayCell = ({ dayData, onDateClick, onEventClick }) => {
-  const isToday = new Date().toDateString() === new Date(dayData.dateString).toDateString();
-  const isCurrentMonth = dayData.isCurrentMonth;
-
-  return (
-    <div
-      className={`relative h-28 sm:h-32 border-b border-r border-slate-200 p-1.5 overflow-hidden flex flex-col ${
-        isCurrentMonth ? "bg-white" : "bg-slate-50/50"
-      } ${isCurrentMonth ? "cursor-pointer hover:bg-slate-50" : "cursor-not-allowed"}`}
-      onClick={() => isCurrentMonth && onDateClick(dayData.dateString)}
-    >
-      <span
-        className={`text-xs font-semibold ${
-          isToday ? "bg-blue-600 text-white rounded-full w-5 h-5 flex items-center justify-center" : 
-          isCurrentMonth ? "text-slate-700" : "text-slate-400"
-        }`}
-      >
-        {dayData.dayOfMonth}
-      </span>
-      <div className="flex-1 overflow-y-auto space-y-1 mt-1.5 custom-scrollbar pr-1">
-        {dayData.events.map(event => (
-          <EventChip
-            key={event.id}
-            event={event}
-            onClick={(e) => {
-              e.stopPropagation(); // Mencegah onDateClick terpicu
-              onEventClick(event);
-            }}
-          />
-        ))}
-      </div>
-    </div>
-  );
-};
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+]
+const EVENT_COLORS = ["#1F4D3A", "#7DA6F7", "#D97A4A", "#5A8F73", "#6B5CA5", "#202B28"]
 
 export default function AnnouncementPage({ currentUser }) {
-  const [currentDate, setCurrentDate] = useState(new Date());
-  const [announcements, setAnnouncements] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
-  
-  // State Modal
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState(null);
-  const [selectedDate, setSelectedDate] = useState(null); // Untuk membuat event baru
+  const [currentDate, setCurrentDate] = useState(new Date())
+  const [announcements, setAnnouncements] = useState([])
+  const [isLoading, setIsLoading] = useState(false)
+
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [selectedEvent, setSelectedEvent] = useState(null)
   const [formData, setFormData] = useState({
     title: "",
     content: "",
     start_date: "",
     end_date: "",
-    color: "#3b82f6",
-  });
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState("");
+    color: EVENT_COLORS[0],
+  })
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [error, setError] = useState("")
 
-  // --- Logika Kalender ---
-
-  // 1. Ambil data saat bulan berubah
   const fetchEvents = useCallback(async () => {
-    setIsLoading(true);
+    setIsLoading(true)
     try {
-      const year = currentDate.getFullYear();
-      const month = currentDate.getMonth() + 1; // (1-12)
-      const response = await getAnnouncements(year, month);
-      setAnnouncements(response.data || []);
-    } catch (err) {
-      console.error("Gagal mengambil pengumuman:", err);
-      setError("Gagal memuat data pengumuman.");
+      const response = await getAnnouncements(currentDate.getFullYear(), currentDate.getMonth() + 1)
+      setAnnouncements(response.data || [])
+    } catch {
+      setError("Gagal memuat data pengumuman.")
     } finally {
-      setIsLoading(false);
+      setIsLoading(false)
     }
-  }, [currentDate]);
+  }, [currentDate])
 
   useEffect(() => {
-    // Pengecekan currentUser untuk mencegah call API jika user belum login
-    if (currentUser) {
-      fetchEvents();
+    if (currentUser) fetchEvents()
+  }, [fetchEvents, currentUser])
+
+  const todayKey = (() => {
+    const now = new Date()
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+  })()
+
+  const dayCells = useMemo(() => {
+    const year = currentDate.getFullYear()
+    const month = currentDate.getMonth()
+    const firstWeekday = new Date(year, month, 1).getDay()
+    const totalDays = new Date(year, month + 1, 0).getDate()
+
+    const list = []
+    for (let i = 0; i < firstWeekday; i++) {
+      list.push({ dateKey: null, day: null, events: [] })
     }
-  }, [fetchEvents, currentUser]);
-
-  // 2. Bangun Grid Kalender
-  const calendarGrid = useMemo(() => {
-    const year = currentDate.getFullYear();
-    const month = currentDate.getMonth();
-    
-    const firstDayOfMonth = new Date(year, month, 1);
-    const lastDayOfMonth = new Date(year, month + 1, 0);
-    
-    const firstDayWeekday = firstDayOfMonth.getDay(); // 0 (Minggu) - 6 (Sabtu)
-    const totalDaysInMonth = lastDayOfMonth.getDate();
-
-    const dayCells = [];
-
-    // Tambahkan hari kosong dari bulan sebelumnya
-    for (let i = 0; i < firstDayWeekday; i++) {
-      dayCells.push({
-        dateString: null,
-        dayOfMonth: null,
-        isCurrentMonth: false,
-        events: [],
-      });
+    for (let day = 1; day <= totalDays; day++) {
+      const dateObj = new Date(year, month, day)
+      const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+      const eventsOnDay = announcements
+        .filter((ev) => {
+          const s = new Date(ev.start_date.split("T")[0] + "T00:00:00")
+          const e = new Date(ev.end_date.split("T")[0] + "T00:00:00")
+          return dateObj >= s && dateObj <= e
+        })
+        .sort((a, b) => new Date(a.start_date) - new Date(b.start_date))
+      list.push({ dateKey, day, events: eventsOnDay })
     }
+    return list
+  }, [currentDate, announcements])
 
-    // Tambahkan hari di bulan ini
-    for (let day = 1; day <= totalDaysInMonth; day++) {
-      const date = new Date(year, month, day);
-      const dateString = date.toISOString().split('T')[0]; // YYYY-MM-DD
-      
-      // Filter event untuk hari ini
-      const eventsOnThisDay = announcements.filter(event => {
-        // Penyesuaian: Pastikan perbandingan tanggal mengabaikan zona waktu
-        const eventStartDate = new Date(event.start_date.split('T')[0] + 'T00:00:00');
-        const eventEndDate = new Date(event.end_date.split('T')[0] + 'T00:00:00');
-        return date >= eventStartDate && date <= eventEndDate;
-      }).sort((a, b) => new Date(a.start_date) - new Date(b.start_date)); // Urutkan event
+  const openCreate = (dateKey = todayKey) => {
+    setSelectedEvent(null)
+    setFormData({ title: "", content: "", start_date: dateKey, end_date: dateKey, color: EVENT_COLORS[0] })
+    setError("")
+    setIsModalOpen(true)
+  }
 
-      dayCells.push({
-        dateString: dateString,
-        dayOfMonth: day,
-        isCurrentMonth: true,
-        events: eventsOnThisDay,
-      });
-    }
-
-    // Ubah menjadi grid 2D (minggu per minggu)
-    const weeks = [];
-    for (let i = 0; i < dayCells.length; i += 7) {
-      weeks.push(dayCells.slice(i, i + 7));
-    }
-    return weeks;
-  }, [currentDate, announcements]);
-
-  // 3. Navigasi Bulan
-  const handlePrevMonth = () => {
-    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
-  };
-  
-  const handleNextMonth = () => {
-    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
-  };
-
-  // --- Logika Modal ---
-
-  const handleOpenCreateModal = (dateString) => {
-    setSelectedEvent(null);
-    setSelectedDate(dateString);
-    setFormData({
-      title: "",
-      content: "",
-      start_date: dateString,
-      end_date: dateString,
-      color: "#3b82f6",
-    });
-    setError("");
-    setIsModalOpen(true);
-  };
-
-  const handleOpenEditModal = (event) => {
-    setSelectedEvent(event);
-    setSelectedDate(null);
+  const openEdit = (event) => {
+    setSelectedEvent(event)
     setFormData({
       title: event.title,
       content: event.content || "",
-      start_date: event.start_date.split('T')[0], // Pastikan format YYYY-MM-DD
-      end_date: event.end_date.split('T')[0],   // Pastikan format YYYY-MM-DD
-      color: event.color || "#3b82f6",
-    });
-    setError("");
-    setIsModalOpen(true);
-  };
-
-  const handleCloseModal = () => {
-    setIsModalOpen(false);
-    setSelectedEvent(null);
-    setSelectedDate(null);
-    setError("");
-    setIsSubmitting(false);
-  };
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-    setError("");
-
-    // Validasi sederhana
-    if (new Date(formData.end_date) < new Date(formData.start_date)) {
-      setError("Tanggal selesai tidak boleh sebelum tanggal mulai.");
-      setIsSubmitting(false);
-      return;
-    }
-
-    try {
-      if (selectedEvent) {
-        // Mode Update
-        await updateAnnouncement(selectedEvent.id, formData);
-      } else {
-        // Mode Create
-        await createAnnouncement(formData);
-      }
-      fetchEvents();
-      handleCloseModal();
-    } catch (err) {
-      console.error("Gagal menyimpan pengumuman:", err);
-      setError("Gagal menyimpan. Pastikan semua kolom terisi dengan benar.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!selectedEvent || !window.confirm("Apakah Anda yakin ingin menghapus pengumuman ini?")) {
-      return;
-    }
-    
-    setIsSubmitting(true);
-    setError("");
-    try {
-      await deleteAnnouncement(selectedEvent.id);
-      fetchEvents();
-      handleCloseModal();
-    } catch (err) {
-      console.error("Gagal menghapus pengumuman:", err);
-      setError("Gagal menghapus pengumuman.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  // Pengecekan 'currentUser' ditambahkan di sini
-  if (!currentUser) {
-     return (
-        <div className="flex items-center justify-center h-full">
-            <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
-            <span className="ml-3 text-slate-700">Memuat data pengguna...</span>
-        </div>
-     )
+      start_date: event.start_date.split("T")[0],
+      end_date: event.end_date.split("T")[0],
+      color: event.color || EVENT_COLORS[0],
+    })
+    setError("")
+    setIsModalOpen(true)
   }
 
-  // Cek izin edit/hapus
-  const canModify = selectedEvent && selectedEvent.user_id === currentUser.id;
-  const isCreating = !selectedEvent;
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    if (new Date(formData.end_date) < new Date(formData.start_date)) {
+      setError("Tanggal selesai tidak boleh sebelum tanggal mulai.")
+      return
+    }
+    setIsSubmitting(true)
+    setError("")
+    try {
+      if (selectedEvent) {
+        await updateAnnouncement(selectedEvent.id, formData)
+      } else {
+        await createAnnouncement(formData)
+      }
+      setIsModalOpen(false)
+      fetchEvents()
+    } catch {
+      setError("Gagal menyimpan pengumuman.")
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!selectedEvent || !window.confirm("Hapus pengumuman ini?")) return
+    setIsSubmitting(true)
+    try {
+      await deleteAnnouncement(selectedEvent.id)
+      setIsModalOpen(false)
+      fetchEvents()
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const canModify =
+    selectedEvent && (selectedEvent.user_id === currentUser?.id || currentUser?.role === "admin")
+  const isCreating = !selectedEvent
+  const inputCls =
+    "w-full px-3 py-2 border border-[#cfcbca] rounded-lg text-[13px] text-[#1e1f21] focus:outline-none focus:border-[#1e1f21] disabled:bg-[#f5f3f3]"
 
   return (
-    // Kita gunakan h-full agar mengisi <main> dari Layout.jsx
-    <div className="flex flex-col h-full">
-      {/* 1. Header Halaman */}
-      <div className="mb-8 flex-shrink-0">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="flex flex-col h-full bg-white border border-[#edeae9] rounded-lg overflow-hidden">
+      {/* Asana Flat Calendar Header */}
+      <div className="px-5 py-3.5 border-b border-[#edeae9] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <CalendarDays className="w-5 h-5 text-[#1e1f21]" />
           <div>
-            <h1 className="text-3xl lg:text-4xl font-bold text-slate-900 tracking-tight">Pengumuman</h1>
-            <p className="text-slate-600 text-base font-medium mt-1">Kalender event dan pengumuman tim.</p>
+            <h1 className="text-lg font-semibold text-[#1e1f21] leading-tight">Pengumuman & Jadwal Tim</h1>
+            <p className="text-xs text-[#6d6e6f]">Klik tanggal mana pun untuk menambahkan pengumuman baru.</p>
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={handlePrevMonth} className="p-2 rounded-lg bg-white border border-slate-300 text-slate-600 hover:bg-slate-50 transition-colors">
-              <ChevronLeft className="w-5 h-5" />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))}
+              aria-label="Bulan sebelumnya"
+              className="p-1.5 rounded-md border border-[#e5e2e1] bg-white hover:bg-[#f5f3f3] text-[#6d6e6f]"
+            >
+              <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="text-lg font-semibold text-slate-800 w-40 text-center">
+            <button
+              type="button"
+              onClick={() => setCurrentDate(new Date())}
+              className="px-2.5 py-1.5 rounded-md border border-[#e5e2e1] bg-white hover:bg-[#f5f3f3] text-xs font-medium text-[#1e1f21]"
+            >
+              Hari Ini
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))}
+              aria-label="Bulan berikutnya"
+              className="p-1.5 rounded-md border border-[#e5e2e1] bg-white hover:bg-[#f5f3f3] text-[#6d6e6f]"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <span className="ml-2 text-sm font-semibold text-[#1e1f21] w-32">
               {MONTH_NAMES[currentDate.getMonth()]} {currentDate.getFullYear()}
             </span>
-            <button onClick={handleNextMonth} className="p-2 rounded-lg bg-white border border-slate-300 text-slate-600 hover:bg-slate-50 transition-colors">
-              <ChevronRight className="w-5 h-5" />
-            </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => openCreate(todayKey)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1F4D3A] hover:bg-[#173B2C] text-[#F7F5EF] text-xs font-semibold"
+          >
+            <Plus className="w-3.5 h-3.5" /> Buat Pengumuman
+          </button>
         </div>
       </div>
 
-      {/* 2. Kalender */}
-      <div className="flex-1 flex flex-col bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        {/* Header Hari */}
-        <div className="grid grid-cols-7 border-b border-slate-200 flex-shrink-0">
-          {DAY_NAMES.map(day => (
-            <div key={day} className="py-3 px-2 text-center text-xs font-semibold text-slate-600 uppercase tracking-wide bg-slate-50">
-              {day}
-            </div>
-          ))}
-        </div>
-        
-        {/* Grid Hari (scrollable) */}
-        <div className="flex-1 overflow-auto custom-scrollbar">
+      {/* Calendar Grid */}
+      <div className="flex-1 overflow-auto custom-scrollbar">
+        <div className="min-w-[680px] h-full flex flex-col">
+          <div className="grid grid-cols-7 border-b border-[#edeae9] bg-[#faf9f8]">
+            {DAY_NAMES.map((day) => (
+              <div key={day} className="py-2 text-center text-[11px] font-semibold text-[#6d6e6f] uppercase">
+                {day}
+              </div>
+            ))}
+          </div>
+
           {isLoading ? (
-            <div className="flex items-center justify-center h-full">
-              <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
+            <div className="flex-1 flex items-center justify-center py-20 text-xs text-[#6d6e6f]">
+              <Loader2 className="w-4 h-4 animate-spin mr-2" /> Memuat kalender...
             </div>
           ) : (
-            <div className="grid grid-cols-7 min-h-full">
-              {calendarGrid.flat().map((dayData, index) => (
-                <DayCell
-                  key={dayData.dateString || `empty-${index}`}
-                  dayData={dayData}
-                  onDateClick={handleOpenCreateModal}
-                  onEventClick={handleOpenEditModal}
-                />
+            <div className="grid grid-cols-7 flex-1">
+              {dayCells.map((cell, idx) => (
+                <div
+                  key={cell.dateKey || `empty-${idx}`}
+                  onClick={() => cell.dateKey && openCreate(cell.dateKey)}
+                  className={`min-h-[112px] border-b border-r border-[#edeae9] p-1.5 flex flex-col ${
+                    cell.day ? "bg-white hover:bg-[#faf9f8] cursor-pointer" : "bg-[#faf9f8]"
+                  }`}
+                >
+                  {cell.day && (
+                    <>
+                      <span
+                        className={`text-xs font-medium mb-1 ${
+                          cell.dateKey === todayKey
+                            ? "bg-[#F7B896] text-[#202B28] w-5 h-5 rounded-full flex items-center justify-center font-bold"
+                            : "text-[#5A6863]"
+                        }`}
+                      >
+                        {cell.day}
+                      </span>
+                      <div className="space-y-1 flex-1 overflow-y-auto custom-scrollbar">
+                        {cell.events.map((ev) => (
+                          <button
+                            key={ev.id}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              openEdit(ev)
+                            }}
+                            style={{ backgroundColor: ev.color || "#1e1f21" }}
+                            className="w-full text-left px-2 py-0.5 rounded text-white text-[11px] font-medium truncate hover:brightness-95"
+                            title={ev.title}
+                          >
+                            {ev.title}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
               ))}
             </div>
           )}
         </div>
       </div>
 
-      {/* 3. Modal */}
-      {isModalOpen && (
-        <Modal
-          isOpen={isModalOpen}
-          onClose={handleCloseModal}
-          title={selectedEvent ? "Edit Pengumuman" : "Buat Pengumuman Baru"}
-        >
-          <form onSubmit={handleSubmit} className="space-y-4">
-            
-            {/* Hanya tampilkan info pembuat jika sedang mengedit */}
-            {selectedEvent && (
-              <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                <User className="w-4 h-4 text-slate-500" />
-                <span className="text-sm font-medium text-slate-700">
-                  {/* Perbaikan: Cek 'selectedEvent.user' */}
-                  Dibuat oleh: {selectedEvent.user?.name || 'Pengguna tidak diketahui'}
-                </span>
-              </div>
-            )}
-            
-            {error && <p className="text-sm text-red-600">{error}</p>}
+      {/* Redesigned Asana Modal */}
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title={selectedEvent ? "Detail Pengumuman" : "Buat Pengumuman Baru"}
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {selectedEvent && (
+            <div className="flex items-center gap-2 px-3 py-2 bg-[#f9f8f8] rounded-lg border border-[#edeae9] text-xs text-[#6d6e6f]">
+              <User className="w-3.5 h-3.5" />
+              <span>Dibuat oleh <strong className="text-[#1e1f21]">{selectedEvent.user?.name || "Pengguna"}</strong></span>
+            </div>
+          )}
 
+          {error && <p className="text-xs text-[#b42318] bg-[#fdecec] p-2.5 rounded-lg">{error}</p>}
+
+          <div>
+            <label htmlFor="ann-title" className="block text-xs font-medium text-[#1e1f21] mb-1">
+              Judul Pengumuman
+            </label>
+            <input
+              id="ann-title"
+              type="text"
+              value={formData.title}
+              onChange={(e) => setFormData((p) => ({ ...p, title: e.target.value }))}
+              required
+              disabled={!isCreating && !canModify}
+              className={inputCls}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="ann-content" className="block text-xs font-medium text-[#1e1f21] mb-1">
+              Deskripsi (Opsional)
+            </label>
+            <textarea
+              id="ann-content"
+              rows={3}
+              value={formData.content}
+              onChange={(e) => setFormData((p) => ({ ...p, content: e.target.value }))}
+              disabled={!isCreating && !canModify}
+              className={inputCls}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="title" className="block text-sm font-medium text-slate-700 mb-1">Judul</label>
+              <label htmlFor="ann-start" className="block text-xs font-medium text-[#1e1f21] mb-1">
+                Tanggal Mulai
+              </label>
               <input
-                type="text"
-                id="title"
-                name="title"
-                value={formData.title}
-                onChange={handleChange}
+                id="ann-start"
+                type="date"
+                value={formData.start_date}
+                onChange={(e) => setFormData((p) => ({ ...p, start_date: e.target.value }))}
                 required
-                disabled={!isCreating && !canModify} // Nonaktifkan jika tidak bisa edit
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50"
-              />
-            </div>
-            
-            <div>
-              <label htmlFor="content" className="block text-sm font-medium text-slate-700 mb-1">Deskripsi (Opsional)</label>
-              <textarea
-                id="content"
-                name="content"
-                value={formData.content}
-                onChange={handleChange}
-                rows="3"
                 disabled={!isCreating && !canModify}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50"
+                className={inputCls}
               />
             </div>
-
-            <div className="flex flex-col sm:flex-row gap-4">
-              <div className="flex-1">
-                <label htmlFor="start_date" className="block text-sm font-medium text-slate-700 mb-1">Tanggal Mulai</label>
-                <input
-                  type="date"
-                  id="start_date"
-                  name="start_date"
-                  value={formData.start_date}
-                  onChange={handleChange}
-                  required
-                  disabled={!isCreating && !canModify} 
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50"
-                />
-              </div>
-              <div className="flex-1">
-                <label htmlFor="end_date" className="block text-sm font-medium text-slate-700 mb-1">Tanggal Selesai</label>
-                <input
-                  type="date"
-                  id="end_date"
-                  name="end_date"
-                  value={formData.end_date}
-                  onChange={handleChange}
-                  required
-                  disabled={!isCreating && !canModify}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50"
-                />
-              </div>
-            </div>
-
             <div>
-              <label htmlFor="color" className="block text-sm font-medium text-slate-700 mb-1">Warna</label>
-              <div className="flex items-center gap-2">
-                 <input
-                  type="color"
-                  id="color"
-                  name="color"
-                  value={formData.color}
-                  onChange={handleChange}
-                  disabled={!isCreating && !canModify}
-                  className="w-10 h-10 p-0 border-none rounded cursor-pointer disabled:opacity-50"
-                />
-                <input
-                  type="text"
-                  value={formData.color}
-                  onChange={handleChange}
-                  disabled={!isCreating && !canModify}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50"
-                  placeholder="#3b82f6"
-                />
-              </div>
+              <label htmlFor="ann-end" className="block text-xs font-medium text-[#1e1f21] mb-1">
+                Tanggal Selesai
+              </label>
+              <input
+                id="ann-end"
+                type="date"
+                value={formData.end_date}
+                onChange={(e) => setFormData((p) => ({ ...p, end_date: e.target.value }))}
+                required
+                disabled={!isCreating && !canModify}
+                className={inputCls}
+              />
             </div>
+          </div>
 
-            {/* Footer Modal dengan Tombol Aksi */}
-            <div className="flex justify-between items-center pt-4 border-t border-slate-200 mt-6">
-              <div>
-                {/* Tampilkan tombol Hapus HANYA jika mode Edit DAN pengguna diizinkan */}
-                {selectedEvent && canModify && (
-                  <button
-                    type="button"
-                    onClick={handleDelete}
-                    disabled={isSubmitting}
-                    className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-700 rounded-lg hover:bg-red-100 text-sm font-medium disabled:opacity-50 transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    Hapus
-                  </button>
-                )}
-              </div>
-              
-              <div className="flex gap-3">
+          <div>
+            <span className="block text-xs font-medium text-[#1e1f21] mb-1.5">Warna Label</span>
+            <div className="flex items-center gap-2">
+              {EVENT_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  disabled={!isCreating && !canModify}
+                  onClick={() => setFormData((p) => ({ ...p, color: c }))}
+                  aria-label={`Warna ${c}`}
+                  className={`w-6 h-6 rounded-full ${formData.color === c ? "ring-2 ring-offset-2 ring-[#1e1f21]" : ""}`}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-between items-center pt-3 border-t border-[#edeae9]">
+            <div>
+              {selectedEvent && canModify && (
                 <button
                   type="button"
-                  onClick={handleCloseModal}
-                  className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 text-sm font-medium transition-colors"
+                  onClick={handleDelete}
+                  disabled={isSubmitting}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#fdecec] hover:bg-[#fbd5d5] text-[#b42318] text-xs font-medium"
                 >
-                  Batal
+                  <Trash2 className="w-3.5 h-3.5" /> Hapus
                 </button>
-                
-                {/* Tampilkan tombol Simpan HANYA jika mode Buat ATAU pengguna diizinkan */}
-                {(isCreating || canModify) && (
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium disabled:opacity-50 transition-colors flex items-center justify-center min-w-[80px]"
-                  >
-                    {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : "Simpan"}
-                  </button>
-                )}
-              </div>
+              )}
             </div>
-
-          </form>
-        </Modal>
-      )}
-
-      {/* Gaya untuk scrollbar */}
-      <style>{`
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 3px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-        .custom-scrollbar { scrollbar-width: thin; scrollbar-color: #cbd5e1 #f1f5f9; }
-      `}</style>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="px-4 py-2 rounded-lg border border-[#cfcbca] bg-white hover:bg-[#f5f3f3] text-[#1e1f21] text-xs font-medium"
+              >
+                Tutup
+              </button>
+              {(isCreating || canModify) && (
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="px-4 py-2 rounded-lg bg-[#1F4D3A] hover:bg-[#173B2C] text-[#F7F5EF] text-xs font-semibold disabled:opacity-50"
+                >
+                  {isSubmitting ? "Menyimpan..." : "Simpan"}
+                </button>
+              )}
+            </div>
+          </div>
+        </form>
+      </Modal>
     </div>
-  );
+  )
 }

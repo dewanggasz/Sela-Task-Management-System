@@ -1,2 +1,149 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
+
+:root {
+  /* Sela Brand Palette — A calmer way to work. */
+  --sela-forest: #1F4D3A;
+  --sela-forest-hover: #173B2C;
+  --sela-forest-soft: #285E48;
+  --sela-forest-active: #2E6B52;
+  --sela-forest-border: #2B5E49;
+
+  --sela-sage: #A7C4B2;
+  --sela-sage-tint: #E6F0EA;
+  --sela-cream: #F7F5EF;
+  --sela-cream-hover: #EFECE3;
+  --sela-surface: #FFFFFF;
+
+  --sela-border: #E5E1D6;
+  --sela-border-strong: #CFC9BA;
+
+  --sela-charcoal: #202B28;
+  --sela-muted: #5A6863;
+  --sela-subtle: #7B8984;
+
+  --sela-peach: #F7B896;
+  --sela-peach-tint: #FDF0E8;
+  --sela-peach-ink: #6E2E14;
+
+  --sela-sky: #7DA6F7;
+  --sela-sky-tint: #EEF4FE;
+  --sela-sky-ink: #1F468E;
+}
+
+@layer base {
+  body {
+    font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: var(--sela-charcoal);
+    background-color: var(--sela-cream);
+    -webkit-font-smoothing: antialiased;
+    font-size: 14px;
+  }
+
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--sela-forest);
+    outline-offset: 2px;
+  }
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #d2cdc0;
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #a9a294;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(167, 196, 178, 0.35);
+  border-radius: 9999px;
+}
+
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #d2cdc0 transparent;
+}
+
+@keyframes selaBreatheTop {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes selaBreatheBottom {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(6px); }
+}
+
+.sela-breathe-top {
+  animation: selaBreatheTop 2.1s ease-in-out infinite;
+  will-change: transform;
+}
+
+.sela-breathe-bottom {
+  animation: selaBreatheBottom 2.1s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  aside,
+  header {
+    display: none !important;
+  }
+  body,
+  main {
+    background: #ffffff !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .gsap-report-card {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
+}

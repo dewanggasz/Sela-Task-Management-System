@@ -1,9 +1,22 @@
-"use client"
-
-import React, { useState, useEffect, useCallback, useRef } from "react"
-// --- PERBAIKAN ERROR IMPORT ---
-// Mengembalikan path import ke struktur TANPA ekstensi file
-import { getTasks, getTask, createTask, updateTask, deleteTask, getUsers, getBoardTasks } from "../services/api"
+import React, { useState, useEffect, useCallback, useMemo } from "react"
+import {
+  getBoardTasks,
+  createTask,
+  updateTask,
+  deleteTask,
+  reorderTasks,
+  toggleTaskStatus,
+  archiveTask,
+  unarchiveTask,
+  getTrashedTasks,
+  restoreTask,
+  forceDeleteTask,
+  getLabels,
+  bulkTaskAction,
+  reorderProjectColumns,
+  exportTasksCsv,
+  toggleProjectFavorite,
+} from "../services/api"
 import {
   DndContext,
   closestCenter,
@@ -18,1335 +31,1659 @@ import {
   SortableContext,
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
+  horizontalListSortingStrategy,
   useSortable,
   arrayMove,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import Modal from "../components/Modal"
-// --- PERBAIKAN ERROR IMPORT: Placeholder untuk TaskForm.jsx ---
-// import TaskForm from "../components/TaskForm" 
-import TaskDetailModal from "../components/TaskDetailModal"
+import TaskForm from "../components/TaskForm"
+import TaskDrawer from "../components/TaskDrawer"
+import TaskCalendarView from "../components/TaskCalendarView"
+import TaskTimelineView from "../components/TaskTimelineView"
+import SelaLoader from "../components/SelaLoader"
 import {
-  Eye,
-  Pencil,
-  Trash2,
   Plus,
-  Search,
-  Filter,
-  User,
-  Users,
-  ArrowDownUp,
   ChevronDown,
-  Clock,
-  CheckCircle2,
-  Circle,
-  XCircle,
-  PlayCircle,
-  Calendar,
-  Target,
-  Zap,
-  CornerDownRight,
-  BarChartHorizontal,
-  ChevronLeft,
   ChevronRight,
+  CheckCircle2,
+  Calendar,
   List,
   LayoutGrid,
-  CheckSquare,
-  Loader2,
+  GanttChart,
+  Settings,
+  Archive,
+  Trash2,
+  RotateCcw,
+  RefreshCw,
+  AlertTriangle,
+  GitFork,
+  FolderKanban,
   GripVertical,
+  GripHorizontal,
+  ArchiveRestore,
+  Lock,
+  ClipboardCheck,
+  Repeat,
+  Diamond,
+  Download,
+  Star,
+  X,
 } from "lucide-react"
 
-// Hook untuk debouncing input
 function useDebounce(value, delay) {
   const [debouncedValue, setDebouncedValue] = useState(value)
   useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedValue(value)
-    }, delay)
-    return () => {
-      clearTimeout(handler)
-    }
+    const handler = setTimeout(() => setDebouncedValue(value), delay)
+    return () => clearTimeout(handler)
   }, [value, delay])
   return debouncedValue
 }
 
-// Komponen Select Kustom
-const CustomSelect = ({ options, value, onChange, placeholder, icon: Icon, className = "" }) => {
-  const [isOpen, setIsOpen] = useState(false)
-  const selectRef = useRef(null)
-  const selectedOption = options.find((option) => option.value === value)
-
-  useEffect(() => {
-    function handleClickOutside(event) {
-      if (selectRef.current && !selectRef.current.contains(event.target)) {
-        setIsOpen(false)
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside)
-    return () => document.removeEventListener("mousedown", handleClickOutside)
-  }, [])
-
-  const handleOptionClick = (optionValue) => { onChange(optionValue); setIsOpen(false) }
-
-  return (
-    <div className={`relative ${className}`} ref={selectRef}>
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between px-3 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-white hover:bg-slate-50 hover:border-slate-400 group min-h-[40px]"
-        aria-haspopup="listbox"
-        aria-expanded={isOpen}
-      >
-        <span className="flex items-center gap-2">
-          {Icon && <Icon className="h-4 w-4 text-slate-500 group-hover:text-slate-700 transition-colors" />}
-          <span className="font-medium text-slate-700 text-sm truncate">
-            {selectedOption ? selectedOption.label : placeholder}
-          </span>
-        </span>
-        <ChevronDown
-          className={`h-4 w-4 text-slate-400 transition-all duration-200 group-hover:text-slate-600 flex-shrink-0 ${
-            isOpen ? "rotate-180" : ""
-          }`}
-        />
-      </button>
-      {isOpen && (
-        <ul
-          className="absolute z-30 w-full bg-white border border-slate-300 rounded-lg shadow-lg mt-1 max-h-60 overflow-auto"
-          role="listbox"
-        >
-          {options.map((option) => (
-            <li
-              key={option.value}
-              onClick={() => handleOptionClick(option.value)}
-              className={`px-3 py-2.5 text-sm cursor-pointer transition-all duration-150 first:rounded-t-lg last:rounded-b-lg ${
-                option.value === value
-                  ? "bg-blue-50 font-semibold text-blue-900 border-l-3 border-blue-500"
-                  : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-              }`}
-              role="option"
-              aria-selected={option.value === value}
-            >
-              {option.label}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
+const canModifyTask = (task, currentUser) => {
+  if (!currentUser || !task) return false
+  if (currentUser.role === "admin") return true
+  if (task.user?.id === currentUser.id || task.assignee_id === currentUser.id) return true
+  if (currentUser.role === "semi_admin" && task.user?.role === "employee") return true
+  return (task.collaborators || []).some((c) => c.id === currentUser.id && c.permission === "edit")
 }
 
-// Komponen Paginasi
-const Pagination = ({ meta, onPageChange }) => {
-  if (!meta || meta.last_page <= 1) return null
-
-  const getVisiblePages = () => {
-    const current = meta.current_page
-    const total = meta.last_page
-    const delta = 1
-    const left = current - delta
-    const right = current + delta
-    const range = []
-    const rangeWithDots = []
-
-    for (let i = 1; i <= total; i++) {
-      if (i === 1 || i === total || (i >= left && i <= right)) {
-        range.push(i)
-      }
-    }
-
-    let l
-    for (const i of range) {
-      if (l) {
-        if (i - l === 2) {
-          rangeWithDots.push(l + 1)
-        } else if (i - l !== 1) {
-          rangeWithDots.push("...")
-        }
-      }
-      rangeWithDots.push(i)
-      l = i
-    }
-
-    return rangeWithDots
+// Sela calm priority pills (dark charcoal text on soft tints for WCAG readability)
+const PriorityPill = ({ priority }) => {
+  const styles = {
+    high: { label: "Tinggi", cls: "bg-[#F7B896] text-[#202B28]" },
+    medium: { label: "Sedang", cls: "bg-[#FDF0E8] text-[#6E2E14]" },
+    low: { label: "Rendah", cls: "bg-[#E6F0EA] text-[#1F4D3A]" },
   }
+  const s = styles[priority] || styles.medium
+  return <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${s.cls}`}>{s.label}</span>
+}
 
-  return (
-    <div className="mt-8 pt-6 border-t border-slate-200">
-      <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
-        <p className="text-sm text-slate-600 font-medium">
-          Menampilkan <span className="text-slate-900 font-semibold">{meta.from}</span> -{" "}
-          <span className="text-slate-900 font-semibold">{meta.to}</span> dari{" "}
-          <span className="text-slate-900 font-semibold">{meta.total}</span> hasil
-        </p>
-        <div className="flex items-center space-x-1">
+const formatAsanaDate = (dateStr, status) => {
+  if (!dateStr) return { text: "", cls: "text-[#7B8984]" }
+  const d = new Date(dateStr)
+  if (isNaN(d.getTime())) return { text: "", cls: "text-[#7B8984]" }
+  const now = new Date()
+  const isDone = status === "completed" || status === "cancelled"
+  const todayStr = now.toDateString()
+  const isToday = d.toDateString() === todayStr
+  const isOverdue = !isDone && d < now && !isToday
+  const text = isToday
+    ? "Hari ini"
+    : d.toLocaleDateString("id-ID", { day: "numeric", month: "short" })
+  const cls = isOverdue ? "text-[#9A3412] font-semibold" : isToday ? "text-[#1F4D3A] font-semibold" : "text-[#5A6863]"
+  return { text, cls }
+}
+
+// --- ASANA BOARD CARD (Clean white card, circular checkmark, pastel pills, no AI stripe) ---
+const AsanaBoardCard = React.forwardRef(
+  ({ task, onSelect, onToggle, canModify, style, isDragging, ...dragProps }, ref) => {
+    const done = task.status === "completed"
+    const totalSub = task.children?.length || 0
+    const doneSub = task.children?.filter((c) => c.status === "completed").length || 0
+    const due = formatAsanaDate(task.due_date, task.status)
+
+    return (
+      <div
+        ref={ref}
+        style={style}
+        className={`group bg-white rounded-xl border p-3.5 transition-colors select-none ${
+          isDragging
+            ? "border-[#1F4D3A] shadow-[0_8px_24px_rgba(31,77,58,0.14)]"
+            : "border-[#E5E1D6] hover:border-[#A7C4B2]"
+        }`}
+      >
+        {/* Top Row: Title + Circular Checkmark + Drag Handle */}
+        <div className="flex items-start gap-2">
           <button
-            onClick={() => onPageChange(meta.current_page - 1)}
-            disabled={meta.current_page === 1}
-            className="px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 hover:border-slate-400 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
+            type="button"
+            disabled={!canModify}
+            onClick={(e) => {
+              e.stopPropagation()
+              onToggle(task)
+            }}
+            aria-label={done ? `Buka kembali ${task.title}` : `Tandai ${task.title} selesai`}
+            className="mt-0.5 flex-shrink-0 disabled:opacity-40"
           >
-            <ChevronLeft className="h-4 w-4"/>
+            <CheckCircle2
+              className={`w-4 h-4 transition-colors ${
+                done ? "text-[#1F4D3A] fill-[#A7C4B2]" : "text-[#A7C4B2] hover:text-[#1F4D3A]"
+              }`}
+            />
           </button>
 
-          <div className="flex items-center space-x-1">
-            {getVisiblePages().map((page, index) =>
-              page === "..." ? (
-                <span key={`dot-${index}`} className="px-2 py-2 text-slate-400 font-medium text-sm">...</span>
-              ) : (
-                <button
-                  key={page}
-                  onClick={() => onPageChange(page)}
-                  className={`px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${
-                    page === meta.current_page
-                      ? "bg-blue-600 text-white shadow-md"
-                      : "text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400"
-                  }`}
-                >
-                  {page}
-                </button>
-              ),
+          <button
+            type="button"
+            onClick={() => onSelect(task)}
+            className={`flex-1 text-left text-[13px] font-medium leading-snug break-words flex items-start gap-1.5 ${
+              done ? "line-through text-[#7B8984]" : "text-[#202B28] hover:text-[#1F4D3A]"
+            }`}
+          >
+            {task.is_milestone && (
+              <Diamond className="w-3.5 h-3.5 text-[#1F4D3A] fill-[#A7C4B2] mt-0.5 flex-shrink-0" title="Milestone" />
+            )}
+            <span>{task.title}</span>
+          </button>
+
+          {canModify && (
+            <div
+              {...dragProps}
+              aria-label="Seret kartu"
+              className="opacity-0 group-hover:opacity-100 p-0.5 text-[#a9a5a4] hover:text-[#6d6e6f] cursor-grab active:cursor-grabbing transition-opacity flex-shrink-0"
+            >
+              <GripVertical className="w-3.5 h-3.5" />
+            </div>
+          )}
+        </div>
+
+        {/* Tags / Priority / Review / Blocker Pills */}
+        <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+          <PriorityPill priority={task.priority} />
+          {task.review_status === "pending_review" && !done && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#EEF4FE] text-[#1F468E]">
+              <ClipboardCheck className="w-3 h-3" /> Review
+            </span>
+          )}
+          {task.review_status === "changes_requested" && !done && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F7B896] text-[#202B28]">
+              <RotateCcw className="w-3 h-3" /> Revisi
+            </span>
+          )}
+          {task.is_blocked && !done && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FDF0E8] text-[#9A3412]">
+              <Lock className="w-3 h-3" /> Terhalang
+            </span>
+          )}
+          {task.recurrence_type && task.recurrence_type !== "none" && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#E6F0EA] text-[#1F4D3A]">
+              <Repeat className="w-3 h-3" /> Berulang
+            </span>
+          )}
+          {(task.custom_field_values || [])
+            .filter((v) => v.value && v.field_name)
+            .slice(0, 2)
+            .map((cfv) => (
+              <span
+                key={cfv.custom_field_id}
+                className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-[#F7F5EF] border border-[#E5E1D6] text-[#5A6863] max-w-[140px] truncate"
+                title={`${cfv.field_name}: ${cfv.value}`}
+              >
+                {cfv.field_name}: {cfv.value}
+              </span>
+            ))}
+          {(task.labels || []).slice(0, 3).map((lbl) => (
+            <span
+              key={lbl.id}
+              className="px-2 py-0.5 rounded-full text-[11px] font-medium text-white"
+              style={{ backgroundColor: lbl.color }}
+            >
+              {lbl.name}
+            </span>
+          ))}
+        </div>
+
+        {/* Bottom Metadata Row: Assignee Avatar + Due Date + Subtasks + Bobot */}
+        <div className="flex items-center justify-between gap-2 mt-3 pt-1">
+          <div className="flex items-center gap-2 min-w-0">
+            {task.assignee ? (
+              <img
+                src={task.assignee.profile_photo_url}
+                alt={task.assignee.name}
+                title={`PIC: ${task.assignee.name}`}
+                width={24}
+                height={24}
+                className="w-6 h-6 rounded-full object-cover border border-[#e5e2e1] flex-shrink-0"
+              />
+            ) : (
+              <span
+                title="Belum ada PIC"
+                className="w-6 h-6 rounded-full border border-dashed border-[#cfcbca] flex items-center justify-center text-[10px] text-[#8b8c8e] flex-shrink-0"
+              >
+                ?
+              </span>
+            )}
+            {due.text && <span className={`text-xs ${due.cls}`}>{due.text}</span>}
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-[#6d6e6f]">
+            {totalSub > 0 && (
+              <span
+                className={`inline-flex items-center gap-1 ${doneSub === totalSub ? "text-[#1F4D3A] font-medium" : ""}`}
+                title={`${doneSub} dari ${totalSub} subtask selesai`}
+              >
+                <GitFork className="w-3 h-3" />
+                {doneSub}/{totalSub}
+              </span>
+            )}
+            {task.story_points != null && (
+              <span className="text-[11px] font-medium text-[#5A6863] bg-[#F7F5EF] border border-[#E5E1D6] px-1.5 py-0.5 rounded">
+                {task.story_points} Poin
+              </span>
             )}
           </div>
-
-          <button
-            onClick={() => onPageChange(meta.current_page + 1)}
-            disabled={meta.current_page === meta.last_page}
-            className="px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 hover:border-slate-400 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
-          >
-            <ChevronRight className="h-4 w-4"/>
-          </button>
         </div>
       </div>
-    </div>
-  )
-}
-
-
-// Komponen Badge Status
-const StatusBadge = ({ status }) => {
-  const statusConfig = {
-    not_started: { label: "Belum Dimulai", color: "bg-slate-100 text-slate-700 border-slate-200", icon: Circle },
-    in_progress: { label: "Dikerjakan", color: "bg-blue-100 text-blue-700 border-blue-200", icon: PlayCircle },
-    completed: { label: "Selesai", color: "bg-green-100 text-green-700 border-green-200", icon: CheckCircle2 },
-    cancelled: { label: "Dibatalkan", color: "bg-red-100 text-red-700 border-red-200", icon: XCircle },
+    )
   }
-  const config = statusConfig[status] || statusConfig.not_started;
-  const IconComponent = config.icon;
-  return ( <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium border whitespace-nowrap ${config.color}`}><IconComponent className="h-3 w-3" />{config.label}</span> )
-}
+)
 
-// Komponen Badge Prioritas
-const PriorityBadge = ({ priority }) => {
-  const priorityConfig = {
-    low: { label: "Rendah", color: "bg-gray-100 text-gray-700 border-gray-200" },
-    medium: { label: "Sedang", color: "bg-yellow-100 text-yellow-700 border-yellow-200" },
-    high: { label: "Tinggi", color: "bg-red-100 text-red-700 border-red-200" },
-  }
-  const config = priorityConfig[priority] || priorityConfig.medium;
-  return ( <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium border whitespace-nowrap ${config.color}`}><Zap className="h-3 w-3" />{config.label}</span> )
-}
-
-// Komponen Avatar
-const Avatar = ({ user, size = "sm" }) => {
-  if (!user) return null
-  const sizeClasses = { sm: "h-7 w-7 text-xs", md: "h-8 w-8 text-sm", lg: "h-10 w-10 text-base" }
-  const initials = user.name?.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2) || "??"
-  return (
-    <div className={`${sizeClasses[size]} rounded-full bg-gradient-to-br from-blue-100 to-blue-200 border border-blue-300 flex items-center justify-center font-semibold text-blue-700 overflow-hidden flex-shrink-0`} title={user.name}>
-      {user.profile_photo_url ? ( <img src={user.profile_photo_url} alt={user.name} className="w-full h-full object-cover" /> ) : ( <span>{initials}</span> )}
-    </div>
-  )
-}
-
-// Komponen Avatar Kolaborator
-const CollaboratorAvatars = ({ collaborators }) => {
-  const team = collaborators || []
-  if (team.length === 0) return <span className="text-xs text-slate-500">-</span>
-  const displayLimit = 3
-  const displayedTeam = team.slice(0, displayLimit)
-  const hiddenCount = team.length - displayedTeam.length
-  return (
-    <div className="flex items-center -space-x-2">
-      {displayedTeam.map((user) => ( <Avatar key={user.id} user={user} /> ))}
-      {hiddenCount > 0 && (
-        <div className="h-7 w-7 rounded-full bg-slate-600 flex items-center justify-center text-xs font-bold text-white border-2 border-white z-10 ring-1 ring-slate-700">
-          +{hiddenCount}
-        </div>
-      )}
-    </div>
-  )
-}
-
-// Komponen Progress Bar
-const ProgressBar = ({ percentage }) => {
-  const clampedPercentage = Math.max(0, Math.min(100, Number(percentage) || 0));
-  let bgColor = 'bg-blue-500';
-  if (clampedPercentage >= 100) bgColor = 'bg-green-500';
-  else if (clampedPercentage > 0) bgColor = 'bg-blue-500'; 
-  else bgColor = 'bg-slate-300'; 
-
-  return (
-    <div className="flex items-center gap-2">
-       <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-        <div className={`h-full ${bgColor} rounded-full transition-all duration-500`} style={{ width: `${clampedPercentage}%` }} />
-      </div>
-      <span className="text-xs font-semibold text-slate-600 w-8 text-right">
-        {Math.round(clampedPercentage)}%
-      </span>
-    </div>
-  )
-}
-
-// Komponen Tombol Aksi
-const ActionButtons = ({ task, onEdit, onDelete, onView, currentUser }) => {
-  const isCreatorOrAdmin = task.user?.id === currentUser?.id || currentUser?.role === 'admin';
-  const canEditAsCollaborator = task.collaborators && task.collaborators.some(c => c.id === currentUser?.id && c.permission === 'edit');
-  const canModify = isCreatorOrAdmin || canEditAsCollaborator;
-  const canDelete = isCreatorOrAdmin;
-
-  return (
-    <div className="flex items-center justify-end space-x-1">
-      <button onClick={() => onView(task)} className="p-1.5 text-slate-400 hover:text-green-600 hover:bg-green-50 rounded-md transition-all group" title="Lihat Detail"><Eye className="h-3.5 w-3.5 group-hover:scale-110" /></button>
-      {canModify && ( <button onClick={() => onEdit(task)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-all group" title="Edit Tugas"><Pencil className="h-3.5 w-3.5 group-hover:scale-110" /></button> )}
-      {canDelete && ( <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onDelete(task.id) }} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-all group" title="Hapus Tugas"><Trash2 className="h-3.5 w-3.5 group-hover:scale-110" /></button> )}
-    </div>
-  )
-}
-
-// Komponen Rekursif untuk Baris Tugas
-const TaskRow = ({ task, level, onEdit, onDelete, onView, currentUser }) => {
-  const [isExpanded, setIsExpanded] = useState(true);
-
-  const formatDateTime = (dateString) => {
-    if (!dateString) return "N/A"
-    try {
-        const date = new Date(dateString.includes('T') ? dateString : dateString.replace(' ', 'T'));
-        if (isNaN(date.getTime())) return "Invalid Date";
-        return date.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: '2-digit', minute: '2-digit', hour12: false });
-    } catch (e) { return "Invalid Date"; }
-  }
-
-  const isOverdue = (dueDateString, status) => {
-    if (!dueDateString || status === 'completed' || status === 'cancelled') return false
-    try {
-       const dueDate = new Date(dueDateString.includes('T') ? dueDateString : dueDateString.replace(' ', 'T'));
-       if (isNaN(dueDate.getTime())) return false;
-       return dueDate < new Date();
-    } catch (e) { return false; }
-  }
-  
-  const hasSubtasks = task.hasSubtasks; 
-  const isSubtask = level > 0;
-
-  return (
-    <>
-      <tr className={`hover:bg-slate-50 transition-all duration-200 group ${isSubtask ? 'bg-slate-50/30' : ''}`}>
-        <td className={`px-4 py-3 w-[250px]`} style={{ paddingLeft: `${1 + level * 1.5}rem` }}>
-           <div className="flex items-center gap-2">
-             {hasSubtasks && (
-               <button onClick={() => setIsExpanded(!isExpanded)} className="p-0.5 rounded text-slate-400 hover:bg-slate-200 flex-shrink-0">
-                 <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-0' : '-rotate-90'}`} />
-               </button>
-             )}
-             {!hasSubtasks && <div className="w-[18px] flex-shrink-0"></div>}
-             
-             {isSubtask && <CornerDownRight size={14} className="text-slate-400 flex-shrink-0 mr-1" />}
-             
-             <div className="text-sm font-semibold text-slate-900 group-hover:text-blue-600 transition-colors truncate pr-2 flex-1" title={task.title}>
-              {task.title}
-             </div>
-             {task.story_points != null && ( <span className="text-xs font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded flex-shrink-0">{task.story_points} SP</span> )}
-           </div>
-        </td>
-        <td className="px-3 py-3 w-[120px]">
-          <StatusBadge status={task.status} />
-        </td>
-        <td className="px-3 py-3 w-[110px]">
-          <PriorityBadge priority={task.priority} />
-        </td>
-        <td className="px-3 py-3 w-[120px]">
-          <ProgressBar percentage={task.progress_percent} />
-        </td>
-        <td className="px-3 py-3 w-[140px]">
-          <CollaboratorAvatars collaborators={task.collaborators} />
-        </td>
-        <td className="px-3 py-3 w-[120px]">
-          <span className="text-xs font-medium text-slate-700 truncate" title={task.user?.name}>{task.user?.name}</span>
-        </td>
-        <td className="px-3 py-3 w-[110px]">
-          <span className="text-xs text-slate-600 font-medium">{formatDateTime(task.created_at).split(',')[0]}</span>
-        </td>
-        <td className="px-3 py-3 w-[120px]">
-          <span className={`text-xs font-medium ${isOverdue(task.due_date, task.status) ? "text-red-600 font-semibold" : "text-slate-700"}`}>
-             {task.due_date ? formatDateTime(task.due_date).split(',')[0] : 'N/A'}
-            {task.due_date && <span className="block text-[10px] text-slate-500">{formatDateTime(task.due_date).split(',')[1]?.trim()}</span>}
-          </span>
-        </td>
-        <td className="px-4 py-3 text-left w-[70px]">
-          <ActionButtons task={task} onEdit={onEdit} onDelete={onDelete} onView={onView} currentUser={currentUser} />
-        </td>
-      </tr>
-
-      {isExpanded && hasSubtasks && task.children && task.children.map(child => (
-        <TaskRow
-          key={child.id}
-          task={child}
-          level={level + 1}
-          onEdit={onEdit}
-          onDelete={onDelete}
-          onView={onView}
-          currentUser={currentUser}
-        />
-      ))}
-    </>
-  )
-}
-
-
-// Komponen Wrapper Tampilan Tugas (Tabel)
-const TaskDisplay = ({ tasks, onEdit, onDelete, onView, currentUser }) => {
-  
-  const tableContainerRef = useRef(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [startX, setStartX] = useState(0);
-  const [scrollLeft, setScrollLeft] = useState(0);
-
-  const handleMouseDown = (e) => {
-    if (!tableContainerRef.current) return;
-    setIsDragging(true);
-    setStartX(e.pageX - tableContainerRef.current.offsetLeft);
-    setScrollLeft(tableContainerRef.current.scrollLeft);
-    tableContainerRef.current.style.cursor = 'grabbing';
-    tableContainerRef.current.style.userSelect = 'none';
-  };
-
-  const handleMouseLeave = () => {
-    if (!isDragging) return;
-    setIsDragging(false);
-    if (tableContainerRef.current) {
-       tableContainerRef.current.style.cursor = 'grab';
-       tableContainerRef.current.style.userSelect = 'auto';
-    }
-  };
-
-  const handleMouseUp = () => {
-    setIsDragging(false);
-    if (tableContainerRef.current) {
-      tableContainerRef.current.style.cursor = 'grab';
-      tableContainerRef.current.style.userSelect = 'auto';
-    }
-  };
-
-  const handleMouseMove = (e) => {
-    if (!isDragging || !tableContainerRef.current) return;
-    e.preventDefault(); 
-    const x = e.pageX - tableContainerRef.current.offsetLeft;
-    const walk = (x - startX) * 2; 
-    tableContainerRef.current.scrollLeft = scrollLeft - walk;
-  };
-
-  return (
-    <>
-      <div className="hidden lg:block"> 
-        <div 
-          className="overflow-x-auto task-table-container bg-white border border-slate-200 rounded-xl shadow-sm"
-          ref={tableContainerRef}
-          onMouseDown={handleMouseDown}
-          onMouseLeave={handleMouseLeave}
-          onMouseUp={handleMouseUp}
-          onMouseMove={handleMouseMove}
-          style={{ cursor: 'grab' }} 
-        >
-          <table className="min-w-full table-fixed">
-            <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b border-slate-200 sticky top-0 z-10">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[250px]">Tugas</th>
-                <th className="px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[120px]">Status</th>
-                <th className="px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[110px]">Prioritas</th>
-                <th className="px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[120px]">Progress</th>
-                <th className="px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[140px]">Tim</th>
-                <th className="px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[120px]">Pembuat</th>
-                <th className="px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[110px]">Dibuat</th>
-                <th className="px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wide w-[120px]">Jatuh Tempo</th>
-                <th className="px-4 py-3 text-center text-xs font-semibold text-slate-600 uppercase tracking-wide w-[70px]">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-slate-100">
-              {tasks.map((task) => (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  level={0}
-                  onEdit={onEdit}
-                  onDelete={onDelete}
-                  onView={onView}
-                  currentUser={currentUser}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:hidden">
-         {tasks.map((task) => (
-            <div key={task.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-                <div className="flex justify-between items-start mb-3">
-                    <h3 className="font-semibold text-slate-900">{task.title}</h3>
-                    <StatusBadge status={task.status} />
-                </div>
-                 <ProgressBar percentage={task.progress_percent} />
-                 <div className="text-xs text-slate-500 mt-2">Oleh: {task.user?.name} | Tempo: {new Date(task.due_date || Date.now()).toLocaleDateString("id-ID")}</div>
-                 <div className="flex justify-end mt-3 pt-2 border-t">
-                   <ActionButtons task={task} onEdit={onEdit} onDelete={onDelete} onView={onView} currentUser={currentUser}/>
-                 </div>
-                 {task.children && task.children.length > 0 && (
-                    <div className="ml-4 mt-3 space-y-2 border-l pl-3">
-                        {task.children.map(child => (
-                            <div key={child.id} className="text-sm p-2 bg-slate-50 rounded flex justify-between items-center">
-                               <span><CornerDownRight size={12} className="inline mr-1"/>{child.title}</span> <StatusBadge status={child.status}/>
-                            </div>
-                        ))}
-                    </div>
-                 )}
-            </div>
-         ))}
-      </div>
-    </>
-  )
-}
-
-// --- KOMPONEN BOARD (REFAKTOR) ---
-
-// DESAIN: Logika untuk border prioritas (Swiss Design)
-const priorityBorders = {
-  high: 'border-l-4 border-red-500',
-  medium: 'border-l-4 border-yellow-500',
-  low: 'border-l-4 border-slate-400',
-};
-
-// 3. Komponen Kartu Tugas (TaskCard) - Desain Ulang
-const TaskCard = React.forwardRef(({ task, onView, onEdit, currentUser, style, isDragging, canModify, ...props }, ref) => {
-  const totalChildren = task.children?.length || 0;
-  const completedChildren = task.children?.filter(c => c.status === 'completed').length || 0;
-  
-  return (
-    <div
-      ref={ref}
-      style={style}
-      className={`bg-white rounded-lg border border-slate-200 pl-3 pr-2 py-3 transition-colors duration-200 w-full ${
-        priorityBorders[task.priority] || 'border-l-4 border-transparent'
-      } ${
-        isDragging 
-          ? 'shadow-2xl shadow-blue-200/50 scale-105'
-          : 'hover:border-slate-300'
-      }`}
-    >
-      <div className="flex justify-end -mt-1 -mr-0 mb-1">
-          <button 
-            onClick={() => onView(task)} 
-            className="p-1.5 text-slate-400 hover:text-green-600 hover:bg-green-50 rounded-md transition-all group" 
-            title="Lihat Detail"
-          >
-            <Eye className="h-3.5 w-3.5" />
-          </button>
-          {canModify && ( 
-            <button 
-              onClick={() => onEdit(task)} 
-              className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-all group" 
-              title="Edit Tugas"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-            </button> 
-          )}
-      </div>
-      
-      <p className="text-sm font-semibold text-slate-800 mb-3 break-words leading-snug">{task.title}</p>
-      
-      <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-3 min-h-[18px]">
-        {totalChildren > 0 ? (
-          <div className={`flex items-center gap-1.5 ${completedChildren === totalChildren ? 'text-green-600' : 'text-slate-500'}`} title={`${completedChildren} dari ${totalChildren} subtask selesai`}>
-            <CheckSquare className="h-3.5 w-3.5" />
-            <span>{completedChildren}/{totalChildren}</span>
-          </div>
-        ) : <div />} 
-        {task.story_points != null && (
-           <span className="text-xs font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200" title={`${task.story_points} Story Points`}>
-             {task.story_points} SP
-           </span>
-        )}
-      </div>
-      
-      <div className="flex justify-between items-center pt-3 border-t border-slate-100">
-        <CollaboratorAvatars collaborators={task.collaborators} />
-        {/* --- BUG 1 FIX: Logika Tampilan Handle --- */}
-        <div 
-          className={`p-1.5 text-slate-300 rounded-md ${
-            canModify 
-              ? 'hover:bg-slate-100 hover:text-slate-500 cursor-grab active:cursor-grabbing' 
-              : 'cursor-not-allowed text-slate-200'
-          } transition-colors`}
-          {...props} 
-        >
-          <GripVertical className="h-4 w-4" />
-        </div>
-      </div>
-    </div>
-  );
-});
-
-// 3.b Wrapper 'SortableTaskCard'
-const SortableTaskCard = (props) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ 
+const SortableAsanaCard = (props) => {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: props.task.id,
-    disabled: !props.canModify, // <-- BUG 1 FIX: Nonaktifkan drag jika tidak bisa memodifikasi
-  });
-
+    data: { type: "task", task: props.task },
+    disabled: !props.canModify,
+  })
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: isDragging ? 0.4 : 1,
-  };
-
-  return (
-    <TaskCard
-      ref={setNodeRef}
-      style={style}
-      isDragging={isDragging}
-      {...props}
-      {...attributes}
-      {...listeners}
-    />
-  );
+    opacity: isDragging ? 0.35 : 1,
+  }
+  return <AsanaBoardCard ref={setNodeRef} style={style} isDragging={isDragging} {...props} {...attributes} {...listeners} />
 }
 
+const AsanaBoardColumn = ({ section, canReorderColumns, onSelectTask, onToggleTask, onQuickInlineAdd, currentUser }) => {
+  const {
+    attributes: colAttrs,
+    listeners: colListeners,
+    setNodeRef: setSortRef,
+    transform: colTransform,
+    transition: colTransition,
+    isDragging: isColDragging,
+  } = useSortable({
+    id: section.key,
+    data: { type: "column", section },
+    disabled: !canReorderColumns,
+  })
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
+    id: `drop-${section.key}`,
+    data: { type: "column-drop", sectionKey: section.key },
+  })
+  const [adding, setAdding] = useState(false)
+  const [draftTitle, setDraftTitle] = useState("")
+  const [submitting, setSubmitting] = useState(false)
 
-// 2. Komponen Kolom Board (BoardColumn)
-const BoardColumn = ({ column, tasks, onView, onEdit, currentUser }) => {
-  const validTasks = Array.isArray(tasks) ? tasks : [];
-  const taskIds = validTasks.map(t => t.id);
+  const colStyle = {
+    transform: CSS.Transform.toString(colTransform),
+    transition: colTransition,
+    opacity: isColDragging ? 0.5 : 1,
+  }
 
-  const { setNodeRef } = useDroppable({ id: column.id });
+  const handleAdd = async (e) => {
+    e.preventDefault()
+    if (!draftTitle.trim()) return
+    setSubmitting(true)
+    try {
+      await onQuickInlineAdd(draftTitle.trim(), section)
+      setDraftTitle("")
+      setAdding(false)
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   return (
-    <div 
-      ref={setNodeRef} 
-      className="w-72 lg:w-80 flex-shrink-0 bg-white border border-slate-200 rounded-xl p-4 flex flex-col overflow-hidden"
+    <div
+      ref={setSortRef}
+      style={colStyle}
+      className={`w-[296px] flex-shrink-0 flex flex-col rounded-xl px-2 py-2 transition-colors max-h-full ${
+        isOver ? "bg-[#E6F0EA]" : "bg-transparent"
+      }`}
     >
-      <div className="flex items-center justify-between px-2 pt-1 pb-4 border-b border-slate-200 mb-4 flex-shrink-0">
-        <h3 className="font-bold text-xs text-slate-500 uppercase tracking-wider">{column.title}</h3>
-        <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">{validTasks.length}</span>
+      {/* Column Header (Asana borderless clean style + drag handle for project columns) */}
+      <div className="flex items-center justify-between px-1.5 pb-2.5 mb-1">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {canReorderColumns && (
+            <button
+              type="button"
+              {...colAttrs}
+              {...colListeners}
+              aria-label={`Geser urutan kolom ${section.title}`}
+              title="Geser untuk ubah urutan kolom"
+              className="p-0.5 text-[#A7C4B2] hover:text-[#1F4D3A] cursor-grab active:cursor-grabbing flex-shrink-0"
+            >
+              <GripHorizontal className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: section.color || "#6d6e6f" }} />
+          <h3 className="text-[14px] font-semibold text-[#1e1f21] truncate">{section.title}</h3>
+          <span className="text-xs font-medium text-[#8b8c8e]">{section.tasks.length}</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          aria-label={`Tambah tugas di ${section.title}`}
+          className="p-1 rounded hover:bg-[#ebe8e7] text-[#6d6e6f]"
+        >
+          <Plus className="w-4 h-4" />
+        </button>
       </div>
-      
-      <SortableContext items={taskIds} strategy={verticalListSortingStrategy}>
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-2 -mr-2 space-y-3">
-          {validTasks.map((task) => {
-            // --- BUG 1 FIX: Hitung izin di sini ---
-            const isCreatorOrAdmin = task.user?.id === currentUser?.id || currentUser?.role === 'admin';
-            const canEditAsCollaborator = task.collaborators && task.collaborators.some(c => c.id === currentUser?.id && c.permission === 'edit');
-            const canModify = isCreatorOrAdmin || canEditAsCollaborator;
 
-            return (
-              <SortableTaskCard 
-                key={task.id} 
-                task={task} 
-                onView={onView} 
-                onEdit={onEdit} 
-                currentUser={currentUser} 
-                canModify={canModify} // <-- Teruskan izin ke SortableTaskCard
+      {/* Cards Stack */}
+      <SortableContext items={section.tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+        <div ref={setDropRef} className="flex-1 overflow-y-auto custom-scrollbar space-y-2.5 px-0.5 pb-2 min-h-[100px]">
+          {section.tasks.map((task) => (
+            <SortableAsanaCard
+              key={task.id}
+              task={task}
+              onSelect={onSelectTask}
+              onToggle={onToggleTask}
+              canModify={canModifyTask(task, currentUser)}
+            />
+          ))}
+
+          {adding ? (
+            <form onSubmit={handleAdd} className="bg-white rounded-xl border border-[#1F4D3A] p-2.5 space-y-2">
+              <input
+                type="text"
+                autoFocus
+                value={draftTitle}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setAdding(false)
+                    setDraftTitle("")
+                  }
+                }}
+                placeholder="Nama tugas..."
+                className="w-full text-[13px] text-[#202B28] focus:outline-none"
               />
-            );
-          })}
+              <div className="flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdding(false)
+                    setDraftTitle("")
+                  }}
+                  className="px-2 py-1 text-xs text-[#5A6863] hover:bg-[#F7F5EF] rounded"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || !draftTitle.trim()}
+                  className="px-2.5 py-1 text-xs font-semibold bg-[#1F4D3A] hover:bg-[#173B2C] text-[#F7F5EF] rounded disabled:opacity-40"
+                >
+                  Tambah
+                </button>
+              </div>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              className="w-full py-2 px-2 rounded-lg text-xs font-medium text-[#6d6e6f] hover:text-[#1e1f21] hover:bg-[#ebe8e7]/70 flex items-center justify-center gap-1 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Tambah tugas
+            </button>
+          )}
         </div>
       </SortableContext>
     </div>
-  );
-};
+  )
+}
 
-// 1. Komponen Kontainer Board (BoardContainer)
-const BoardContainer = ({ data, onDragEnd, onView, onEdit, currentUser }) => {
-  const columnOrder = ['not_started', 'in_progress', 'completed', 'cancelled'];
-  const columnTitles = {
-    not_started: 'Belum Dimulai',
-    in_progress: 'Dikerjakan',
-    completed: 'Selesai',
-    cancelled: 'Dibatalkan',
-  };
+// --- ASANA SECTION-GROUPED LIST VIEW (with Bulk Selection Checkboxes) ---
+const AsanaListSection = ({
+  section,
+  selectedIds = [],
+  onToggleSelect,
+  onToggleSelectSection,
+  onSelectTask,
+  onToggleTask,
+  onArchiveTask,
+  onQuickInlineAdd,
+  currentUser,
+}) => {
+  const [open, setOpen] = useState(true)
+  const [expandedIds, setExpandedIds] = useState({})
+  const [inlineTitle, setInlineTitle] = useState("")
+  const [adding, setAdding] = useState(false)
+
+  const sectionTaskIds = section.tasks.map((t) => t.id)
+  const allSelectedInSection =
+    sectionTaskIds.length > 0 && sectionTaskIds.every((id) => selectedIds.includes(id))
+
+  const toggleExpand = (id) => setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }))
+
+  const handleQuickAdd = async (e) => {
+    e.preventDefault()
+    if (!inlineTitle.trim()) return
+    setAdding(true)
+    try {
+      await onQuickInlineAdd(inlineTitle.trim(), section)
+      setInlineTitle("")
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  return (
+    <div className="mb-2">
+      {/* Section Header */}
+      <div className="w-full flex items-center gap-2 px-6 py-2.5 hover:bg-[#f9f8f8] transition-colors">
+        {sectionTaskIds.length > 0 && (
+          <input
+            type="checkbox"
+            checked={allSelectedInSection}
+            onChange={() => onToggleSelectSection && onToggleSelectSection(sectionTaskIds)}
+            aria-label={`Pilih semua tugas di ${section.title}`}
+            className="accent-[#1F4D3A] flex-shrink-0"
+          />
+        )}
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex items-center gap-2 flex-1 text-left"
+        >
+          {open ? (
+            <ChevronDown className="w-4 h-4 text-[#6d6e6f]" />
+          ) : (
+            <ChevronRight className="w-4 h-4 text-[#6d6e6f]" />
+          )}
+          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: section.color || "#6d6e6f" }} />
+          <span className="text-[14px] font-semibold text-[#1e1f21]">{section.title}</span>
+          <span className="text-xs text-[#8b8c8e] ml-1">{section.tasks.length}</span>
+        </button>
+      </div>
+
+      {open && (
+        <div className="border-t border-[#edeae9]">
+          {section.tasks.map((task) => {
+            const done = task.status === "completed"
+            const canMod = canModifyTask(task, currentUser)
+            const due = formatAsanaDate(task.due_date, task.status)
+            const subCount = task.children?.length || 0
+            const isExp = !!expandedIds[task.id]
+            const isChecked = selectedIds.includes(task.id)
+
+            return (
+              <React.Fragment key={task.id}>
+                <div
+                  className={`grid grid-cols-12 items-center border-b border-[#edeae9] px-6 min-h-[38px] text-[13px] group ${
+                    isChecked ? "bg-[#E6F0EA]/60" : "hover:bg-[#f9f8f8]"
+                  }`}
+                >
+                  {/* Task Name Column */}
+                  <div className="col-span-12 sm:col-span-5 flex items-center gap-2 py-1.5 pr-3 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => onToggleSelect && onToggleSelect(task.id)}
+                      aria-label={`Pilih tugas ${task.title}`}
+                      className="accent-[#1F4D3A] flex-shrink-0"
+                    />
+                    {subCount > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleExpand(task.id)}
+                        aria-label="Tampilkan subtask"
+                        className="p-0.5 text-[#8b8c8e] hover:text-[#1e1f21] flex-shrink-0"
+                      >
+                        {isExp ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                      </button>
+                    ) : (
+                      <span className="w-4 flex-shrink-0" />
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={!canMod}
+                      onClick={() => onToggleTask(task)}
+                      aria-label={done ? `Buka kembali ${task.title}` : `Selesaikan ${task.title}`}
+                      className="flex-shrink-0 disabled:opacity-40"
+                    >
+                      <CheckCircle2
+                        className={`w-4 h-4 transition-colors ${
+                          done ? "text-[#1F4D3A] fill-[#A7C4B2]" : "text-[#a9a5a4] hover:text-[#1F4D3A]"
+                        }`}
+                      />
+                    </button>
+
+                    {task.is_milestone && (
+                      <Diamond className="w-3.5 h-3.5 text-[#1F4D3A] fill-[#A7C4B2] flex-shrink-0" title="Milestone" />
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => onSelectTask(task)}
+                      className={`truncate text-left flex-1 ${
+                        done ? "line-through text-[#8b8c8e]" : "text-[#1e1f21] hover:text-[#1F4D3A]"
+                      }`}
+                      title={task.title}
+                    >
+                      {task.title}
+                    </button>
+
+                    {task.recurrence_type && task.recurrence_type !== "none" && (
+                      <Repeat className="w-3 h-3 text-[#5A6863] flex-shrink-0" title="Tugas berulang" />
+                    )}
+
+                    {subCount > 0 && (
+                      <span className="text-[11px] text-[#8b8c8e] inline-flex items-center gap-0.5 flex-shrink-0">
+                        <GitFork className="w-3 h-3" /> {subCount}
+                      </span>
+                    )}
+                    {task.review_status === "pending_review" && !done && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#EEF4FE] text-[#1F468E] flex-shrink-0">
+                        Review
+                      </span>
+                    )}
+                    {task.review_status === "changes_requested" && !done && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#F7B896] text-[#202B28] flex-shrink-0">
+                        Revisi
+                      </span>
+                    )}
+                    {task.is_blocked && !done && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#FDF0E8] text-[#9A3412] flex-shrink-0">
+                        Terhalang
+                      </span>
+                    )}
+                  </div>
+
+                  {/* PIC Column */}
+                  <div className="hidden sm:flex col-span-2 items-center gap-1.5 px-2 border-l border-[#f2efee] h-full min-w-0">
+                    {task.assignee ? (
+                      <>
+                        <img
+                          src={task.assignee.profile_photo_url}
+                          alt=""
+                          width={22}
+                          height={22}
+                          className="w-5 h-5 rounded-full object-cover flex-shrink-0"
+                        />
+                        <span className="text-xs text-[#1e1f21] truncate">{task.assignee.name}</span>
+                      </>
+                    ) : (
+                      <span className="text-xs text-[#a9a5a4]">-</span>
+                    )}
+                  </div>
+
+                  {/* Due Date Column */}
+                  <div className="hidden sm:flex col-span-1 items-center px-2 border-l border-[#f2efee] h-full">
+                    <span className={`text-xs truncate ${due.cls}`}>{due.text || "-"}</span>
+                  </div>
+
+                  {/* Priority Column */}
+                  <div className="hidden sm:flex col-span-1 items-center px-2 border-l border-[#f2efee] h-full">
+                    <PriorityPill priority={task.priority} />
+                  </div>
+
+                  {/* Labels / Project Column */}
+                  <div className="hidden sm:flex col-span-2 items-center gap-1 px-2 border-l border-[#f2efee] h-full overflow-hidden">
+                    {(task.labels || []).slice(0, 2).map((lbl) => (
+                      <span
+                        key={lbl.id}
+                        className="px-1.5 py-0.5 rounded-full text-[10px] font-medium text-white truncate"
+                        style={{ backgroundColor: lbl.color }}
+                      >
+                        {lbl.name}
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Quick Archive Action */}
+                  <div className="hidden sm:flex col-span-1 items-center justify-end gap-1 pl-2 border-l border-[#f2efee] h-full">
+                    {canMod && (
+                      <button
+                        type="button"
+                        onClick={() => onArchiveTask(task)}
+                        title={task.archived_at ? "Keluarkan dari arsip" : "Arsipkan"}
+                        aria-label={task.archived_at ? "Keluarkan dari arsip" : "Arsipkan"}
+                        className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-[#ebe8e7] text-[#6d6e6f] transition-opacity"
+                      >
+                        {task.archived_at ? <ArchiveRestore className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Inline Subtasks */}
+                {isExp &&
+                  (task.children || []).map((child) => {
+                    const cDone = child.status === "completed"
+                    const cDue = formatAsanaDate(child.due_date, child.status)
+                    return (
+                      <div
+                        key={child.id}
+                        className="grid grid-cols-12 items-center border-b border-[#f2efee] bg-[#fcfbfb] hover:bg-[#f5f3f3] px-6 min-h-[34px] text-[12px]"
+                      >
+                        <div className="col-span-12 sm:col-span-5 flex items-center gap-2 pl-9 pr-3 min-w-0">
+                          <button
+                            type="button"
+                            disabled={!canMod}
+                            onClick={() => onToggleTask(child)}
+                            className="flex-shrink-0"
+                            aria-label={`Toggle ${child.title}`}
+                          >
+                            <CheckCircle2
+                              className={`w-3.5 h-3.5 ${
+                                cDone ? "text-[#25a26b] fill-[#e7f7ef]" : "text-[#a9a5a4] hover:text-[#25a26b]"
+                              }`}
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onSelectTask(child)}
+                            className={`truncate text-left flex-1 ${
+                              cDone ? "line-through text-[#8b8c8e]" : "text-[#1e1f21] hover:text-[#4573d2]"
+                            }`}
+                          >
+                            {child.title}
+                          </button>
+                        </div>
+                        <div className="hidden sm:flex col-span-2 items-center px-2 text-xs text-[#6d6e6f] truncate">
+                          {child.assignee?.name || "-"}
+                        </div>
+                        <div className={`hidden sm:flex col-span-1 items-center px-2 text-xs ${cDue.cls}`}>
+                          {cDue.text || "-"}
+                        </div>
+                        <div className="hidden sm:flex col-span-4 items-center px-2 text-[11px] text-[#8b8c8e]">
+                          {child.story_points != null ? `${child.story_points} Poin` : ""}
+                        </div>
+                      </div>
+                    )
+                  })}
+              </React.Fragment>
+            )
+          })}
+
+          {/* Inline "+ Tambah tugas..." Row (Asana signature!) */}
+          <form
+            onSubmit={handleQuickAdd}
+            className="flex items-center gap-2 px-6 pl-12 py-2 border-b border-[#edeae9] hover:bg-[#f9f8f8]"
+          >
+            <Plus className="w-3.5 h-3.5 text-[#8b8c8e] flex-shrink-0" />
+            <input
+              type="text"
+              value={inlineTitle}
+              onChange={(e) => setInlineTitle(e.target.value)}
+              disabled={adding}
+              placeholder="Tambah tugas lalu tekan Enter..."
+              className="flex-1 text-[13px] bg-transparent text-[#1e1f21] placeholder:text-[#8b8c8e] focus:outline-none"
+            />
+            {inlineTitle.trim() && (
+              <button
+                type="submit"
+                disabled={adding}
+                className="px-2.5 py-1 rounded bg-[#1F4D3A] hover:bg-[#173B2C] text-[#F7F5EF] text-xs font-semibold"
+              >
+                Tambah
+              </button>
+            )}
+          </form>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function TasksPage({
+  currentUser,
+  workspaceMode = "myTasks", // 'myTasks' | 'allTasks' | 'project'
+  projectId = "all",
+  projects = [],
+  users = [],
+  globalSearch = "",
+  externalTaskId,
+  onClearExternalTaskId,
+  quickCreateCounter = 0,
+  onEditProject,
+  onRefreshProjects,
+}) {
+  const [viewMode, setViewMode] = useState("board") // 'list' | 'board' | 'timeline' | 'calendar'
+  const [sections, setSections] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+  const [bannerError, setBannerError] = useState("")
+
+  // Filters
+  const [labels, setLabels] = useState([])
+  const [priorityFilter, setPriorityFilter] = useState("all")
+  const [divisionFilter, setDivisionFilter] = useState("all")
+  const [labelFilter, setLabelFilter] = useState("all")
+  const [reviewFilter, setReviewFilter] = useState("all")
+  const [selectedUserId, setSelectedUserId] = useState("all")
+  const [overdueOnly, setOverdueOnly] = useState(false)
+  const [showArchived, setShowArchived] = useState(false)
+  const debouncedSearch = useDebounce(globalSearch, 300)
+
+  // Drawer & Modals
+  const [selectedTaskId, setSelectedTaskId] = useState(null)
+  const [isFormModalOpen, setIsFormModalOpen] = useState(false)
+  const [editingTask, setEditingTask] = useState(null)
+  const [isTrashOpen, setIsTrashOpen] = useState(false)
+  const [trashedTasks, setTrashedTasks] = useState([])
+  const [loadingTrash, setLoadingTrash] = useState(false)
+
+  const [activeDragTask, setActiveDragTask] = useState(null)
+  const [refreshTick, setRefreshTick] = useState(0)
+  const [silentTick, setSilentTick] = useState(0)
+  const lastSilentTickRef = React.useRef(0)
+
+  // Bulk Actions & Export state
+  const [selectedTaskIds, setSelectedTaskIds] = useState([])
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [exportingCsv, setExportingCsv] = useState(false)
 
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        // --- PENYESUAIAN: Membutuhkan sedikit penundaan drag agar tombol 'View'/'Edit' bisa diklik ---
-        delay: 100, // 100ms delay
-        tolerance: 5, // 5px toleransi gerak
-      },
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  )
+
+  const refresh = useCallback(() => setRefreshTick((t) => t + 1), [])
+
+  const fetchLabels = useCallback(async () => {
+    try {
+      const res = await getLabels()
+      setLabels(res.data.data || [])
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchLabels()
+  }, [fetchLabels])
+
+  useEffect(() => {
+    if (externalTaskId) {
+      setSelectedTaskId(externalTaskId)
+      if (onClearExternalTaskId) onClearExternalTaskId()
+    }
+  }, [externalTaskId, onClearExternalTaskId])
+
+  useEffect(() => {
+    if (quickCreateCounter > 0) {
+      setEditingTask(null)
+      setIsFormModalOpen(true)
+    }
+  }, [quickCreateCounter])
+
+  // Silent auto-sync polling every 45s (tanpa memicu kedip loading)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden && !isFormModalOpen && !activeDragTask) {
+        setSilentTick((t) => t + 1)
+      }
+    }, 45000)
+    return () => clearInterval(timer)
+  }, [isFormModalOpen, activeDragTask])
+
+  const activeProject = projects.find((p) => String(p.id) === String(projectId))
+
+  const divisions = useMemo(() => {
+    const set = new Set(users.map((u) => u.division).filter(Boolean))
+    return Array.from(set).sort()
+  }, [users])
+
+  const queryParams = useMemo(
+    () => ({
+      search: debouncedSearch || undefined,
+      project_id: workspaceMode === "project" && projectId !== "all" ? projectId : undefined,
+      my_tasks: workspaceMode === "myTasks" ? 1 : undefined,
+      user_id: selectedUserId !== "all" ? selectedUserId : undefined,
+      priority: priorityFilter !== "all" ? priorityFilter : undefined,
+      division: divisionFilter !== "all" ? divisionFilter : undefined,
+      label_id: labelFilter !== "all" ? labelFilter : undefined,
+      review_status: reviewFilter !== "all" ? reviewFilter : undefined,
+      overdue: overdueOnly ? 1 : undefined,
+      archived: showArchived ? 1 : undefined,
     }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  );
-  
-  const [activeTask, setActiveTask] = useState(null);
+    [debouncedSearch, workspaceMode, projectId, selectedUserId, priorityFilter, divisionFilter, labelFilter, reviewFilter, overdueOnly, showArchived]
+  )
+
+  const availableTasks = useMemo(
+    () => sections.flatMap((s) => s.tasks || []),
+    [sections]
+  )
+
+  // Fetch grouped sections (powers List, Board, AND Timeline seamlessly; silent on background poll!)
+  useEffect(() => {
+    if (!currentUser || viewMode === "calendar") return
+    let active = true
+    const isSilent = silentTick !== lastSilentTickRef.current
+    lastSilentTickRef.current = silentTick
+
+    const loadSections = async () => {
+      if (!isSilent) setLoading(true)
+      setError("")
+      try {
+        const res = await getBoardTasks(queryParams)
+        if (!active) return
+        const payload = res.data
+        if (payload.mode === "project" && Array.isArray(payload.columns)) {
+          setSections(
+            payload.columns.map((c) => ({
+              key: `col-${c.id}`,
+              columnId: c.id,
+              status: c.status_mapping,
+              title: c.name,
+              color: c.color,
+              tasks: Array.isArray(c.tasks) ? c.tasks : [],
+            }))
+          )
+        } else {
+          setSections([
+            { key: "not_started", columnId: null, status: "not_started", title: "Belum Dimulai", color: "#8b8c8e", tasks: payload.not_started || [] },
+            { key: "in_progress", columnId: null, status: "in_progress", title: "Sedang Dikerjakan", color: "#4573d2", tasks: payload.in_progress || [] },
+            { key: "completed", columnId: null, status: "completed", title: "Selesai", color: "#25a26b", tasks: payload.completed || [] },
+            { key: "cancelled", columnId: null, status: "cancelled", title: "Dibatalkan", color: "#f06a6a", tasks: payload.cancelled || [] },
+          ])
+        }
+      } catch {
+        if (active && !isSilent) setError("Gagal memuat data tugas.")
+      } finally {
+        if (active && !isSilent) setLoading(false)
+      }
+    }
+    loadSections()
+    return () => {
+      active = false
+    }
+  }, [queryParams, currentUser, viewMode, refreshTick, silentTick])
+
+  // Inline Quick Add Task in Section / Column
+  const handleQuickInlineAdd = async (title, section) => {
+    setBannerError("")
+    try {
+      await createTask({
+        title,
+        status: section.status,
+        priority: "medium",
+        project_id: workspaceMode === "project" && projectId !== "all" ? Number(projectId) : null,
+        column_id: section.columnId || null,
+        assignee_id: workspaceMode === "myTasks" ? currentUser?.id : null,
+      })
+      refresh()
+      if (onRefreshProjects) onRefreshProjects()
+    } catch (err) {
+      setBannerError(err.response?.data?.message || "Gagal menambah tugas.")
+    }
+  }
+
+  const handleToggleQuick = async (task) => {
+    setBannerError("")
+    try {
+      await toggleTaskStatus(task.id)
+      refresh()
+      if (onRefreshProjects) onRefreshProjects()
+    } catch (err) {
+      setBannerError(err.response?.data?.errors?.status?.[0] || err.response?.data?.message || "Selesaikan semua subtask terlebih dahulu.")
+    }
+  }
+
+  const handleArchiveToggle = async (task) => {
+    try {
+      if (task.archived_at) await unarchiveTask(task.id)
+      else await archiveTask(task.id)
+      refresh()
+      if (onRefreshProjects) onRefreshProjects()
+    } catch (err) {
+      setBannerError(err.response?.data?.message || "Gagal mengubah arsip.")
+    }
+  }
+
+  // Board Drag & Drop (Supports both Task Cards & Horizontal Project Column Reordering)
+  const findSectionById = (id) => {
+    const cleanKey = typeof id === "string" && id.startsWith("drop-") ? id.replace("drop-", "") : id
+    return sections.find((s) => s.key === cleanKey) || sections.find((s) => s.tasks.some((t) => t.id === id))
+  }
 
   const handleDragStart = (event) => {
-     const { active } = event;
-     let task = null;
-     for (const colId of columnOrder) {
-        if (!Array.isArray(data[colId])) continue;
-        task = data[colId].find(t => t.id === active.id);
-        if (task) break;
-     }
-     setActiveTask(task);
-  };
-
-  // --- PERBAIKAN: Pisahkan Logika API dari Optimistic UI ---
-  const handleDragEnd = (event) => {
-    setActiveTask(null); // Sembunyikan overlay
-    const { active, over } = event;
-
-    if (!over) return; // Drop di luar area
-    
-    const activeId = active.id;
-    const overId = over.id; 
-
-    // Cari kolom asal
-    let startColumnId = null;
-    let movedTask = null;
-    for (const [colId, tasks] of Object.entries(data)) {
-        if (Array.isArray(tasks)) {
-            movedTask = tasks.find(t => t.id === activeId);
-            if (movedTask) {
-                startColumnId = colId;
-                break;
-            }
-        }
+    if (event.active.data.current?.type === "column") {
+      setActiveDragTask(null)
+      setBannerError("")
+      return
     }
+    const sec = findSectionById(event.active.id)
+    setActiveDragTask(sec?.tasks.find((t) => t.id === event.active.id) || null)
+    setBannerError("")
+  }
 
-    if (!movedTask) return; // Task tidak ditemukan
+  const handleDragEnd = async (event) => {
+    const { active, over } = event
+    setActiveDragTask(null)
+    if (!over) return
 
-    // Cari kolom tujuan
-    let endColumnId = null;
-    
-    // Skenario 1: Drop di atas kolom (area kosong)
-    if (data[overId]) {
-      endColumnId = overId;
-    } else {
-      // Skenario 2: Drop di atas task lain
-      for (const [colId, tasks] of Object.entries(data)) {
-          if (Array.isArray(tasks) && tasks.some(t => t.id === overId)) {
-              endColumnId = colId;
-              break;
-          }
-      }
-    }
-    
-    if (!endColumnId) return; // Kolom tujuan tidak ditemukan
+    // Horizontal Column Drag in Project Mode
+    if (active.data.current?.type === "column") {
+      const targetSec = findSectionById(over.id)
+      if (!targetSec || targetSec.key === active.id) return
+      const oldIdx = sections.findIndex((s) => s.key === active.id)
+      const newIdx = sections.findIndex((s) => s.key === targetSec.key)
+      if (oldIdx < 0 || newIdx < 0 || oldIdx === newIdx) return
 
-    // Hanya panggil onDragEnd (handler utama) jika ada perpindahan
-    if (startColumnId !== endColumnId || active.id !== over.id) {
-       onDragEnd(active, over, startColumnId, endColumnId, movedTask);
-    }
-  };
+      const prevSections = sections
+      const reorderedCols = arrayMove(sections, oldIdx, newIdx)
+      setSections(reorderedCols)
 
-  return (
-    <DndContext 
-      sensors={sensors} 
-      collisionDetection={closestCenter} 
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd} // <-- Gunakan handler perantara
-    >
-      {/* --- PERBAIKAN LAYOUT: Tambahkan 'h-full' agar Tampilan Papan mengisi ruang --- */}
-      <div className="flex gap-4 overflow-x-auto pb-4 custom-scrollbar h-full pt-2">
-        {columnOrder.map(columnId => {
-          const column = { id: columnId, title: columnTitles[columnId] };
-          const tasks = Array.isArray(data[columnId]) ? data[columnId] : [];
-          
-          // --- BUG 2 FIX: Hapus kondisi 'if' yang menyembunyikan kolom 'cancelled' ---
-          // if (columnId === 'cancelled' && tasks.length === 0) return null; 
-          
-          return <BoardColumn key={column.id} column={column} tasks={tasks} onView={onView} onEdit={onEdit} currentUser={currentUser} />;
-        })}
-      </div>
-
-      <DragOverlay>
-        {activeTask ? (
-          <TaskCard 
-            task={activeTask} 
-            onView={onView} 
-            onEdit={onEdit} 
-            currentUser={currentUser}
-            isDragging={true}
-            // --- BUG 1 FIX: Pastikan overlay juga meneruskan prop `canModify` ---
-            canModify={true} // Saat di-drag, kita asumsikan bisa (karena sudah dicek saat 'start')
-          />
-        ) : null}
-      </DragOverlay>
-    </DndContext>
-  );
-};
-
-// --- Placeholder untuk TaskForm ---
-// Placeholder ini PENTING agar file bisa di-compile
-const TaskForm = ({ onSubmit, onCancel, task, users, currentUser, initialParentId }) => {
-  const [title, setTitle] = useState(task?.title || "");
-  const [description, setDescription] = useState(task?.description || "");
-  
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    // Kirim data placeholder, pastikan menyertakan data penting
-    onSubmit({ 
-      title, 
-      description,
-      status: task?.status || 'not_started',
-      priority: task?.priority || 'medium',
-      story_points: task?.story_points || null,
-      parent_task_id: initialParentId || task?.parent_task_id || null,
-      collaborators: task?.collaborators || []
-    });
-  };
-
-  return (
-    // data-ignore-close penting agar modal tidak tertutup saat klik form
-    <form onSubmit={handleSubmit} data-ignore-close> 
-      <h3 className="text-xl font-semibold mb-4">
-        {task ? "Edit Tugas (Placeholder)" : "Buat Tugas (Placeholder)"}
-      </h3>
-      <p className="text-sm text-slate-600 mb-6 bg-yellow-50 border border-yellow-200 p-3 rounded-lg">
-        Ini adalah placeholder untuk <code>TaskForm.jsx</code> yang tidak ditemukan.
-        Hanya fungsionalitas dasar (Judul & Deskripsi) yang tersedia untuk pengujian.
-      </p>
-      
-      <div className="space-y-4">
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Judul Tugas</label>
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            required
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Deskripsi</label>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows="4"
-            className="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          />
-        </div>
-      </div>
-
-      <div className="mt-8 flex justify-end gap-3 pt-4 border-t border-slate-200">
-        <button type="button" onClick={onCancel} className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 transition-colors">
-          Batal
-        </button>
-        <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-sm">
-          Simpan
-        </button>
-      </div>
-    </form>
-  );
-};
-
-
-export default function TasksPage({ currentUser }) {
-  const [tasks, setTasks] = useState([]) // Data flat dari Tampilan Daftar
-  const [displayTasks, setDisplayTasks] = useState([]) // Data nested untuk Tampilan Daftar
-  const [paginationMeta, setPaginationMeta] = useState(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState("")
-
-  const [statusFilter, setStatusFilter] = useState("all")
-  const [sortBy, setSortBy] = useState("newest")
-  const [currentPage, setCurrentPage] = useState(1)
-  const [searchTerm, setSearchTerm] = useState("")
-  const debouncedSearchTerm = useDebounce(searchTerm, 500)
-  const [selectedUserId, setSelectedUserId] = useState("all")
-
-  const [isEditModalOpen, setIsEditModal] = useState(false)
-  const [editingTask, setEditingTask] = useState(null)
-  const [initialParentId, setInitialParentId] = useState(null);
-
-  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
-  const [viewingTask, setViewingTask] = useState(null)
-
-  const [users, setUsers] = useState([])
-  const [forceRefetch, setForceRefetch] = useState(0)
-
-  const [viewMode, setViewMode] = useState('list'); // 'list' atau 'board'
-  const [boardData, setBoardData] = useState({ not_started: [], in_progress: [], completed: [], cancelled: [] }); // Data untuk Tampilan Papan
-  const [isLoadingBoard, setIsLoadingBoard] = useState(false);
-
-
-  // --- FUNGSI BUILD TASK TREE ---
-  const buildTaskTree = (tasks) => {
-      const taskMap = {};
-      const rootTasks = [];
-      
-      tasks.forEach(task => {
-        taskMap[task.id] = { 
-            ...task, 
-            children: task.children || [], 
-        };
-      });
-      
-      tasks.forEach(task => {
-        const currentTask = taskMap[task.id];
-
-        if (task.parent_task_id && taskMap[task.parent_task_id]) {
-            const parent = taskMap[task.parent_task_id];
-            
-            if (parent.children && !parent.children.find(c => c.id === currentTask.id)) {
-                parent.children.push(currentTask);
-            }
-            
-        } else if (!task.parent_task_id) {
-            rootTasks.push(currentTask);
-        }
-      });
-
-      const uniqueRootTasks = [...new Map(rootTasks.map(item => [item.id, item])).values()];
-
-      uniqueRootTasks.forEach(parent => {
-          if (parent.children && parent.children.length > 0) { 
-              parent.children.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-              parent.children.forEach(child => {
-                  sortChildrenRecursive(child); 
-              });
-          }
-          parent.hasSubtasks = parent.children && parent.children.length > 0; 
-      });
-      
-      uniqueRootTasks.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-      
-      return uniqueRootTasks;
-    };
-
-    const sortChildrenRecursive = (task) => {
-        if (task && task.children && task.children.length > 0) { 
-            task.children.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-            task.children.forEach(child => sortChildrenRecursive(child)); 
-        }
-    };
-
-
-  // Fetch Users
-  useEffect(() => {
-    const fetchAllUsers = async () => {
       try {
-        const usersResponse = await getUsers({ per_page: 999 });
-        setUsers(usersResponse.data.data)
-      } catch (err) { console.error("Gagal memuat pengguna", err) }
-    }
-    if (currentUser) fetchAllUsers();
-  }, [currentUser])
-
-  // useEffect untuk Tampilan Daftar (List View)
-  useEffect(() => {
-    if (viewMode === 'list' && currentUser) {
-      const fetchTasks = async () => {
-        setIsLoading(true)
-        setError("")
-        try {
-          const params = {
-            status: statusFilter, sort_by: sortBy, page: currentPage, search: debouncedSearchTerm,
-            user_id: selectedUserId, per_page: 15, // per_page 15
-          }
-          const response = await getTasks(params)
-          setTasks(response.data.data) // Simpan data flat
-          setDisplayTasks(buildTaskTree(response.data.data)) // Bangun tree
-          setPaginationMeta(response.data.meta)
-        } catch (err) {
-          setError("Gagal memuat tugas.")
-          console.error(err)
-        } finally {
-          setIsLoading(false)
-        }
+        await reorderProjectColumns(
+          Number(projectId),
+          reorderedCols.map((c) => c.columnId).filter(Boolean)
+        )
+        if (onRefreshProjects) onRefreshProjects()
+      } catch (err) {
+        setSections(prevSections)
+        setBannerError(err.response?.data?.message || "Gagal menyimpan urutan kolom.")
       }
-      fetchTasks()
+      return
     }
-  }, [viewMode, statusFilter, sortBy, currentPage, debouncedSearchTerm, currentUser, forceRefetch, selectedUserId])
 
-  // useEffect untuk Tampilan Papan (Board View)
-  useEffect(() => {
-    if (viewMode === 'board' && currentUser) {
-      const fetchBoard = async () => {
-        setIsLoadingBoard(true);
-        setError("");
-        try {
-          const params = {
-            search: debouncedSearchTerm,
-            user_id: selectedUserId,
-          };
-          const response = await getBoardTasks(params);
-          const data = response.data;
-          setBoardData({
-              not_started: Array.isArray(data.not_started) ? data.not_started : [],
-              in_progress: Array.isArray(data.in_progress) ? data.in_progress : [],
-              completed: Array.isArray(data.completed) ? data.completed : [],
-              cancelled: Array.isArray(data.cancelled) ? data.cancelled : [],
-          });
-        } catch (err) {
-          setError("Gagal memuat papan tugas.");
-          console.error(err);
-        } finally {
-          setIsLoadingBoard(false);
-        }
+    const sourceSec = findSectionById(active.id)
+    const targetSec = findSectionById(over.id)
+    if (!sourceSec || !targetSec) return
+
+    const movedTask = sourceSec.tasks.find((t) => t.id === active.id)
+    if (!movedTask) return
+
+    const prevSections = sections
+    let nextOrderedIds = []
+
+    const nextSections = sections.map((sec) => {
+      if (sourceSec.key === targetSec.key && sec.key === sourceSec.key) {
+        const oldIdx = sec.tasks.findIndex((t) => t.id === active.id)
+        const newIdx = sec.tasks.findIndex((t) => t.id === over.id)
+        const reordered = newIdx >= 0 ? arrayMove(sec.tasks, oldIdx, newIdx) : sec.tasks
+        nextOrderedIds = reordered.map((t) => t.id)
+        return { ...sec, tasks: reordered }
       }
-      fetchBoard();
-    }
-  }, [viewMode, debouncedSearchTerm, currentUser, forceRefetch, selectedUserId]);
+      if (sec.key === sourceSec.key) {
+        return { ...sec, tasks: sec.tasks.filter((t) => t.id !== active.id) }
+      }
+      if (sec.key === targetSec.key) {
+        const without = sec.tasks.filter((t) => t.id !== active.id)
+        const overIdx = without.findIndex((t) => t.id === over.id)
+        const insertIdx = overIdx >= 0 ? overIdx : without.length
+        const updated = { ...movedTask, status: targetSec.status, column_id: targetSec.columnId }
+        const list = [...without]
+        list.splice(insertIdx, 0, updated)
+        nextOrderedIds = list.map((t) => t.id)
+        return { ...sec, tasks: list }
+      }
+      return sec
+    })
 
+    setSections(nextSections)
 
-  // Handle direct access via URL /tasks/{id}
-  useEffect(() => {
-    const path = window.location.pathname;
-    const match = path.match(/\/tasks\/(\d+)/);
-    const taskIdFromUrl = match ? parseInt(match[1], 10) : null;
-    if (taskIdFromUrl) {
-      const fetchAndOpenTask = async () => {
-        try {
-          const response = await getTask(taskIdFromUrl);
-          handleOpenDetailModal(response.data.data);
-          window.history.replaceState(null, '', '/tasks');
-        } catch (error) {
-          console.error("Gagal load task dari URL", error);
-          alert("Tugas tidak ditemukan atau Anda tidak punya akses.");
-          window.history.replaceState(null, '', '/tasks');
-        }
-      };
-      fetchAndOpenTask();
-    }
-  }, []);
-
-  // Update data task yang sedang diedit/dilihat jika data `tasks` berubah
-   useEffect(() => {
-        if (tasks.length === 0 && (!boardData || !boardData.not_started || !boardData.not_started.length)) return; 
-
-        if (isEditModalOpen && editingTask) {
-            const updatedTaskData = tasks.find(t => t.id === editingTask.id) || 
-                                    Object.values(boardData).flat().find(t => t.id === editingTask.id);
-            if (updatedTaskData) {
-                setEditingTask(prev => ({ ...prev, ...updatedTaskData })); 
-            }
-        }
-
-        if (isDetailModalOpen && viewingTask) {
-             getTask(viewingTask.id)
-                .then(response => setViewingTask(response.data.data))
-                .catch(error => {
-                    console.error("Gagal refresh detail task:", error);
-                });
-        }
-
-        if(viewMode === 'list') {
-          setDisplayTasks(buildTaskTree(tasks));
-        }
-
-    }, [tasks, boardData, isEditModalOpen, isDetailModalOpen, viewMode]);
-
-
-  // Handlers Filter, Sort, Search, Pagination
-  const handleFilterChange = (value) => { setStatusFilter(value); setCurrentPage(1); }
-  const handleSortChange = (value) => { setSortBy(value); setCurrentPage(1); }
-  const handleSearchChange = (e) => { setSearchTerm(e.target.value); setCurrentPage(1); }
-  const handleUserFilterChange = (value) => { setSelectedUserId(value); setCurrentPage(1); }
-  const handlePageChange = (newPage) => { setCurrentPage(newPage); }
-
-  // Handlers Modal
-  const handleOpenCreateModal = (task = null, parentId = null) => {
-      setEditingTask(task);
-      setInitialParentId(parentId);
-      setIsEditModal(true);
-  };
-  const handleOpenEditModal = (task) => { setEditingTask(task); setInitialParentId(task.parent_task_id); setIsEditModal(true); }
-  const handleCloseEditModal = () => { setIsEditModal(false); setEditingTask(null); setInitialParentId(null); }
-  const handleOpenDetailModal = (task) => {
-    getTask(task.id)
-        .then(response => {
-            setViewingTask(response.data.data);
-            setIsDetailModalOpen(true);
-        })
-        .catch(error => {
-            console.error("Gagal memuat detail tugas:", error);
-            alert("Gagal memuat detail tugas.");
-        });
-  }
-  const handleCloseDetailModal = () => { setIsDetailModalOpen(false); setViewingTask(null); }
-
-  const refreshTasks = () => { 
-    setForceRefetch((c) => c + 1); 
-  }
-
-  // Handle Form Submit
-  const handleFormSubmit = async (taskData) => {
     try {
-      if (editingTask) {
-        await updateTask(editingTask.id, taskData)
-      } else {
-        await createTask(taskData)
-      }
-      handleCloseEditModal()
-      refreshTasks()
+      await reorderTasks({
+        task_id: movedTask.id,
+        status: targetSec.status,
+        column_id: targetSec.columnId,
+        ordered_ids: nextOrderedIds,
+      })
     } catch (err) {
-       console.error("Gagal menyimpan tugas", err.response?.data || err.message);
-       if (err.response?.data?.errors) { throw err; } 
-       else { alert("Terjadi kesalahan saat menyimpan tugas."); }
+      setSections(prevSections)
+      setBannerError(
+        err.response?.data?.errors?.status?.[0] ||
+          err.response?.data?.message ||
+          "Gagal memindahkan tugas."
+      )
     }
   }
 
-  // Handle Delete Task
-  const handleDeleteTask = async (taskId) => {
-    if (window.confirm("Yakin hapus tugas ini? (Subtask juga akan terhapus)")) {
-      try {
-        await deleteTask(taskId)
-         if (tasks.length === 1 && currentPage > 1) {
-            setCurrentPage(prev => prev - 1); 
-         } else {
-             refreshTasks(); 
-         }
-      } catch (err)
- {
-        console.error("Gagal menghapus tugas", err)
-        alert("Gagal menghapus tugas.")
-      }
+  const handleFormSubmit = async (taskData) => {
+    if (editingTask) {
+      await updateTask(editingTask.id, taskData)
+    } else {
+      await createTask(taskData)
+    }
+    setIsFormModalOpen(false)
+    setEditingTask(null)
+    refresh()
+    if (onRefreshProjects) onRefreshProjects()
+  }
+
+  const handleRescheduleTimeline = async (task, startIso, dueIso) => {
+    setBannerError("")
+    try {
+      await updateTask(task.id, {
+        start_date: startIso,
+        due_date: dueIso,
+        expected_updated_at: task.updated_at,
+      })
+      refresh()
+    } catch (err) {
+      setBannerError(err.response?.data?.message || "Gagal mengubah jadwal tugas di Timeline.")
     }
   }
-  
-  // --- HANDLER BARU UNTUK DRAG-N-DROP (DND-KIT) ---
-  const handleOnDragEnd = (active, over, startColumnId, endColumnId, movedTask) => {
-    
-    // Simpan state lama untuk rollback jika API gagal
-    const oldBoardData = { ...boardData };
-    const activeId = active.id;
-    const overId = over.id;
 
-    // --- Optimistic UI Update ---
-    setBoardData(prevData => {
-        const newBoardData = { ...prevData };
-        // Ambil array terbaru dari kolom awal dan akhir
-        const startTasks = Array.isArray(newBoardData[startColumnId]) ? [...newBoardData[startColumnId]] : [];
-        // Jika kolomnya sama, 'endTasks' adalah 'startTasks'
-        const endTasks = (startColumnId === endColumnId) 
-                         ? startTasks 
-                         : (Array.isArray(newBoardData[endColumnId]) ? [...newBoardData[endColumnId]] : []);
+  const toggleSelectTaskId = (id) => {
+    setSelectedTaskIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
 
-        // Cari index task yang aktif
-        const activeIndex = startTasks.findIndex(t => t.id === activeId);
-        if (activeIndex === -1) return prevData; // Seharusnya tidak terjadi
-
-        // 1. Hapus task dari kolom awal (jika beda kolom)
-        // Jika kolomnya sama, kita tidak hapus, kita hanya pindahkan di 'endTasks'
-        if (startColumnId !== endColumnId) {
-            newBoardData[startColumnId] = startTasks.filter(t => t.id !== activeId);
-        }
-
-        // Cari index tujuan
-        let overIndex;
-        if (prevData[overId]) {
-           // Jika 'over' adalah kolom (area kosong), drop di akhir
-           overIndex = endTasks.length;
-        } else {
-           // Jika 'over' adalah task lain
-           overIndex = endTasks.findIndex(t => t.id === overId);
-           if (overIndex === -1) overIndex = endTasks.length; // Fallback
-        }
-
-        // 2. Masukkan task ke kolom tujuan
-        // Jika kolomnya sama, 'arrayMove' adalah cara yang lebih aman
-        if (startColumnId === endColumnId) {
-            newBoardData[endColumnId] = arrayMove(endTasks, activeIndex, overIndex);
-        } else {
-            // Jika beda kolom, masukkan di 'overIndex'
-            const newEndTasks = [...endTasks];
-            newEndTasks.splice(overIndex, 0, movedTask);
-            newBoardData[endColumnId] = newEndTasks;
-        }
-        
-        return newBoardData;
-    });
-
-    // --- Panggil API (Hanya jika status berubah) ---
-    if (startColumnId !== endColumnId) {
-      const newStatus = endColumnId;
-      updateTask(movedTask.id, { status: newStatus })
-        .then(response => {
-          // Sukses!
-          refreshTasks(); // Refresh data untuk sinkronisasi
-        })
-        .catch(err => {
-          // Gagal! Kembalikan state UI ke semula
-          console.error("Gagal update status task:", err);
-          alert("Gagal memindahkan tugas. Mengembalikan ke posisi semula.");
-          setBoardData(oldBoardData); // Rollback
-        });
+  const toggleSelectSectionIds = (ids) => {
+    const allIn = ids.every((id) => selectedTaskIds.includes(id))
+    if (allIn) {
+      setSelectedTaskIds((prev) => prev.filter((id) => !ids.includes(id)))
+    } else {
+      setSelectedTaskIds((prev) => Array.from(new Set([...prev, ...ids])))
     }
-  };
+  }
 
+  const runBulkAction = async (payload) => {
+    if (selectedTaskIds.length === 0) return
+    if (payload.action === "delete" && !window.confirm(`Pindahkan ${selectedTaskIds.length} tugas terpilih ke Sampah?`)) {
+      return
+    }
+    setBulkBusy(true)
+    setBannerError("")
+    try {
+      await bulkTaskAction({ task_ids: selectedTaskIds, ...payload })
+      setSelectedTaskIds([])
+      refresh()
+      if (onRefreshProjects) onRefreshProjects()
+    } catch (err) {
+      setBannerError(err.response?.data?.message || "Gagal menjalankan aksi massal.")
+    } finally {
+      setBulkBusy(false)
+    }
+  }
 
-  // Opsi Filter & Sort
-  const statusOptions = [ { value: "all", label: "Semua Status" }, { value: "not_started", label: "Belum Dimulai" }, { value: "in_progress", label: "Dikerjakan" }, { value: "completed", label: "Selesai" }, { value: "cancelled", label: "Dibatalkan" } ]
-  const sortOptions = [ { value: "newest", label: "Terbaru" }, { value: "oldest", label: "Terlama" }, { value: "due_date_asc", label: "Jatuh Tempo (Asc)" }, { value: "due_date_desc", label: "Jatuh Tempo (Desc)" } ]
-  const userFilterOptions = [ { value: "all", label: "Semua Pengguna" }, ...users.map((user) => ({ value: user.id, label: user.name })) ]
+  const handleExportTasksCsv = async () => {
+    setExportingCsv(true)
+    try {
+      const res = await exportTasksCsv(queryParams)
+      const blob = new Blob([res.data], { type: "text/csv;charset=utf-8;" })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = `sela-daftar-tugas-${new Date().toISOString().slice(0, 10)}.csv`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch {
+      setBannerError("Gagal mengunduh file Excel (CSV).")
+    } finally {
+      setExportingCsv(false)
+    }
+  }
 
+  const handleToggleProjectStar = async () => {
+    if (!activeProject) return
+    try {
+      await toggleProjectFavorite(activeProject.id)
+      if (onRefreshProjects) onRefreshProjects()
+    } catch {
+      // ignore
+    }
+  }
+
+  const openTrash = async () => {
+    setIsTrashOpen(true)
+    setLoadingTrash(true)
+    try {
+      const res = await getTrashedTasks()
+      setTrashedTasks(res.data.data || [])
+    } finally {
+      setLoadingTrash(false)
+    }
+  }
+
+  const headerTitle =
+    workspaceMode === "project" && activeProject
+      ? activeProject.name
+      : workspaceMode === "myTasks"
+      ? "Tugas Saya"
+      : "Semua Tugas"
 
   return (
-    // --- PERBAIKAN BUG ZOOM/LAYOUT: Ubah h-[calc(...)] menjadi h-full ---
-    // Ini membuat container page mengisi parent-nya (yaitu <main>)
-    <div className="flex flex-col h-full"> 
-      
-      {/* Header */}
-      <div className="mb-8 flex-shrink-0">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div className="space-y-3">
-            <h1 className="text-3xl lg:text-4xl font-bold text-slate-900 tracking-tight leading-tight">Manajemen Tugas</h1>
-            <p className="text-slate-600 text-base font-medium max-w-2xl leading-relaxed">Kelola semua tugas Anda</p>
+    <div className="flex flex-col h-full bg-[#F7F5EF]">
+      {/* Sela Workspace Header */}
+      <div className="bg-white border-b border-[#E5E1D6] px-5 sm:px-6 pt-4 flex-shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {workspaceMode === "project" && activeProject ? (
+              <div
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-white flex-shrink-0"
+                style={{ backgroundColor: activeProject.color || "#4573d2" }}
+              >
+                <FolderKanban className="w-5 h-5" />
+              </div>
+            ) : workspaceMode === "myTasks" ? (
+              <img
+                src={currentUser?.profile_photo_url}
+                alt={currentUser?.name || "User"}
+                width={36}
+                height={36}
+                className="w-9 h-9 rounded-full object-cover border border-[#e5e2e1] flex-shrink-0"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-lg bg-[#1F4D3A] flex items-center justify-center text-[#F7F5EF] flex-shrink-0">
+                <FolderKanban className="w-5 h-5" />
+              </div>
+            )}
+
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-semibold text-[#1e1f21] tracking-tight truncate">
+                {headerTitle}
+              </h1>
+              {workspaceMode === "project" && activeProject?.description && (
+                <p className="text-xs text-[#6d6e6f] truncate">{activeProject.description}</p>
+              )}
+            </div>
           </div>
-          <button onClick={() => handleOpenCreateModal()} className="inline-flex items-center px-6 py-3 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-all duration-300 shadow-md hover:shadow-lg hover:scale-105 group">
-            <Plus className="h-4 w-4 mr-2 group-hover:rotate-90 transition-transform" />Buat Tugas Baru
+
+          <div className="flex items-center gap-2">
+            {workspaceMode === "project" && activeProject && (
+              <>
+                <div className="hidden sm:flex items-center -space-x-1.5 mr-1">
+                  {(activeProject.members || []).slice(0, 4).map((m) => (
+                    <img
+                      key={m.id}
+                      src={m.profile_photo_url}
+                      alt={m.name}
+                      title={m.name}
+                      width={26}
+                      height={26}
+                      className="w-6 h-6 rounded-full object-cover border-2 border-white"
+                    />
+                  ))}
+                  {(activeProject.members || []).length > 4 && (
+                    <span className="w-6 h-6 rounded-full bg-[#f5f3f3] border-2 border-white text-[10px] font-semibold text-[#6d6e6f] flex items-center justify-center">
+                      +{activeProject.members.length - 4}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleToggleProjectStar}
+                  aria-label={activeProject.is_favorite ? "Hapus dari favorit" : "Tandai proyek favorit"}
+                  title={activeProject.is_favorite ? "Hapus dari favorit" : "Tandai proyek favorit"}
+                  className="p-1.5 rounded-md border border-[#E5E1D6] bg-white hover:bg-[#F7F5EF]"
+                >
+                  <Star
+                    className={`w-4 h-4 ${
+                      activeProject.is_favorite ? "text-[#D97A4A] fill-[#F7B896]" : "text-[#A7C4B2]"
+                    }`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onEditProject && onEditProject(activeProject)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#e5e2e1] bg-white hover:bg-[#f5f3f3] text-xs font-medium text-[#1e1f21]"
+                >
+                  <Settings className="w-3.5 h-3.5 text-[#6d6e6f]" />
+                  Atur Proyek & Kolom
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Asana Underline View Tabs */}
+        <div className="flex items-center gap-6 overflow-x-auto" role="tablist">
+          {[
+            { id: "list", label: "Daftar", icon: List },
+            { id: "board", label: "Papan", icon: LayoutGrid },
+            { id: "timeline", label: "Timeline", icon: GanttChart },
+            { id: "calendar", label: "Kalender", icon: Calendar },
+          ].map((tab) => {
+            const Icon = tab.icon
+            const active = viewMode === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setViewMode(tab.id)}
+                className={`inline-flex items-center gap-1.5 pb-2.5 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-colors ${
+                  active
+                    ? "border-[#1F4D3A] text-[#1F4D3A]"
+                    : "border-transparent text-[#5A6863] hover:text-[#202B28]"
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Compact Asana Toolbar (Add Task + Filters: Prioritas, Divisi, Label, Terlambat, Arsip, Sampah) */}
+      <div className="bg-white border-b border-[#edeae9] px-5 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingTask(null)
+              setIsFormModalOpen(true)
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1F4D3A] hover:bg-[#173B2C] text-[#F7F5EF] text-xs font-semibold transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Tambah tugas
+          </button>
+
+          <button
+            type="button"
+            onClick={openTrash}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#e5e2e1] bg-white hover:bg-[#f5f3f3] text-xs font-medium text-[#6d6e6f]"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Sampah
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportTasksCsv}
+            disabled={exportingCsv}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#E5E1D6] bg-white hover:bg-[#F7F5EF] text-xs font-medium text-[#202B28] disabled:opacity-40"
+          >
+            <Download className="w-3.5 h-3.5 text-[#1F4D3A]" />
+            {exportingCsv ? "Mengunduh..." : "Export CSV"}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(currentUser?.role === "admin" || currentUser?.role === "semi_admin") && workspaceMode !== "myTasks" && (
+            <select
+              aria-label="Filter PIC / Pengguna"
+              value={selectedUserId}
+              onChange={(e) => setSelectedUserId(e.target.value)}
+              className="px-2 py-1 rounded-md border border-[#e5e2e1] bg-white text-xs text-[#1e1f21]"
+            >
+              <option value="all">Semua PIC</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <select
+            aria-label="Filter Prioritas"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            className="px-2 py-1 rounded-md border border-[#e5e2e1] bg-white text-xs text-[#1e1f21]"
+          >
+            <option value="all">Prioritas</option>
+            <option value="high">Tinggi</option>
+            <option value="medium">Sedang</option>
+            <option value="low">Rendah</option>
+          </select>
+
+          <select
+            aria-label="Filter Divisi"
+            value={divisionFilter}
+            onChange={(e) => setDivisionFilter(e.target.value)}
+            className="px-2 py-1 rounded-md border border-[#e5e2e1] bg-white text-xs text-[#1e1f21]"
+          >
+            <option value="all">Divisi</option>
+            {divisions.map((div) => (
+              <option key={div} value={div}>
+                {div}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter Label"
+            value={labelFilter}
+            onChange={(e) => setLabelFilter(e.target.value)}
+            className="px-2 py-1 rounded-md border border-[#e5e2e1] bg-white text-xs text-[#1e1f21]"
+          >
+            <option value="all">Label</option>
+            {labels.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter Status Review"
+            value={reviewFilter}
+            onChange={(e) => setReviewFilter(e.target.value)}
+            className="px-2 py-1 rounded-md border border-[#e5e2e1] bg-white text-xs text-[#1e1f21]"
+          >
+            <option value="all">Status Review</option>
+            <option value="pending_review">Menunggu Review</option>
+            <option value="changes_requested">Perlu Revisi</option>
+            <option value="approved">Disetujui</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={() => setOverdueOnly((v) => !v)}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-semibold ${
+              overdueOnly
+                ? "bg-[#F7B896] border-[#E79E76] text-[#202B28]"
+                : "bg-white border-[#E5E1D6] text-[#5A6863] hover:bg-[#F7F5EF]"
+            }`}
+          >
+            <AlertTriangle className="w-3 h-3" />
+            Terlambat
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowArchived((v) => !v)}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-semibold ${
+              showArchived
+                ? "bg-[#A7C4B2] border-[#8FB29C] text-[#202B28]"
+                : "bg-white border-[#E5E1D6] text-[#5A6863] hover:bg-[#F7F5EF]"
+            }`}
+          >
+            <Archive className="w-3 h-3" />
+            Arsip
+          </button>
+
+          <button
+            type="button"
+            onClick={refresh}
+            aria-label="Sinkronkan tugas"
+            title="Sinkronkan ulang"
+            className="p-1.5 rounded-md border border-[#e5e2e1] bg-white hover:bg-[#f5f3f3] text-[#6d6e6f]"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Filter dan Pencarian */}
-      <div className="mb-8 space-y-4 flex-shrink-0">
-        <div className="flex flex-col xl:flex-row xl:items-end gap-4">
-          <div className="relative flex-1 max-w-full xl:max-w-lg">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input type="text" placeholder="Cari tugas..." value={searchTerm} onChange={handleSearchChange} className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white hover:border-slate-400 font-medium placeholder:text-slate-400"/>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-3 xl:flex-none">
-            {(currentUser?.role === "admin" || currentUser?.role === "semi_admin") && ( <CustomSelect options={userFilterOptions} value={selectedUserId} onChange={handleUserFilterChange} placeholder="Filter Pengguna" icon={Users} className="w-full sm:w-48"/> )}
-            {viewMode === 'list' && (
-              <>
-                <CustomSelect options={statusOptions} value={statusFilter} onChange={handleFilterChange} placeholder="Pilih Status" icon={Filter} className="w-full sm:w-40"/>
-                <CustomSelect options={sortOptions} value={sortBy} onChange={handleSortChange} placeholder="Urutkan" icon={ArrowDownUp} className="w-full sm:w-44"/>
-              </>
-            )}
-            <div className="flex items-center bg-slate-200 rounded-lg p-1">
-              <button
-                onClick={() => setViewMode('list')}
-                className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-semibold transition-all ${viewMode === 'list' ? 'bg-white text-blue-600 shadow' : 'text-slate-500 hover:text-slate-800'}`}
-                title="Tampilan Daftar"
-              >
-                <List className="h-4 w-4" />
-                Daftar
-              </button>
-              <button
-                onClick={() => setViewMode('board')}
-                className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-semibold transition-all ${viewMode === 'board' ? 'bg-white text-blue-600 shadow' : 'text-slate-500 hover:text-slate-800'}`}
-                title="Tampilan Papan"
-              >
-                <LayoutGrid className="h-4 w-4" />
-                Papan
-              </button>
-            </div>
-          </div>
+      {bannerError && (
+        <div role="alert" className="mx-6 mt-3 px-3.5 py-2 rounded-lg bg-[#fdecec] border border-[#f5c2c2] text-xs text-[#b42318] flex items-center justify-between">
+          <span>{bannerError}</span>
+          <button type="button" onClick={() => setBannerError("")} className="font-semibold hover:underline">
+            Tutup
+          </button>
         </div>
-      </div>
+      )}
 
-      {/* Konten Utama (Render Kondisional) */}
-      {/* Wrapper ini akan membesar (flex-1) mengisi sisa ruang di page container */}
-      <div className="flex-1 min-h-0">
-        {viewMode === 'list' && (
-          // Tampilan Daftar butuh scroll vertikal halaman
-          <div className="overflow-y-auto custom-scrollbar">
-            {isLoading ? (
-              <div className="flex items-center justify-center py-24"><div className="flex flex-col items-center space-y-4 text-slate-600"><div className="w-12 h-12 border-4 border-slate-200 border-t-blue-600 rounded-full animate-spin"></div><p className="text-lg font-semibold text-slate-900">Memuat tugas...</p></div></div>
-            ) : error ? (
-              <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-center"><p className="text-red-700">{error}</p></div>
-            ) : displayTasks.length > 0 ? (
-              <>
-                <TaskDisplay
-                  tasks={displayTasks}
-                  onEdit={handleOpenEditModal}
-                  onDelete={handleDeleteTask}
-                  onView={handleOpenDetailModal}
+      {/* Main Workspace Canvas */}
+      <div className="flex-1 min-h-0 overflow-hidden">
+        {viewMode === "calendar" ? (
+          <div className="p-5 h-full overflow-y-auto custom-scrollbar">
+            <TaskCalendarView filters={queryParams} onViewTask={(t) => setSelectedTaskId(t.id)} />
+          </div>
+        ) : loading ? (
+          <div className="h-full flex items-center justify-center bg-[#F7F5EF]">
+            <SelaLoader size={68} variant="light" mode="loader" label="Memuat tugas..." />
+          </div>
+        ) : error ? (
+          <div className="m-6 p-4 rounded-lg bg-[#fdecec] text-sm text-[#b42318]">{error}</div>
+        ) : viewMode === "list" ? (
+          <div className="h-full overflow-y-auto custom-scrollbar bg-white">
+            {/* Asana Spreadsheet Column Headers */}
+            <div className="hidden sm:grid grid-cols-12 items-center px-6 py-2 border-b border-[#edeae9] text-[11px] font-medium text-[#6d6e6f] sticky top-0 bg-white z-10">
+              <div className="col-span-5">Nama tugas</div>
+              <div className="col-span-2 px-2 border-l border-[#f2efee]">Penanggung jawab</div>
+              <div className="col-span-1 px-2 border-l border-[#f2efee]">Tenggat</div>
+              <div className="col-span-1 px-2 border-l border-[#f2efee]">Prioritas</div>
+              <div className="col-span-2 px-2 border-l border-[#f2efee]">Label</div>
+              <div className="col-span-1 text-right">Arsip</div>
+            </div>
+            <div className="py-1 pb-20">
+              {sections.map((sec) => (
+                <AsanaListSection
+                  key={sec.key}
+                  section={sec}
+                  selectedIds={selectedTaskIds}
+                  onToggleSelect={toggleSelectTaskId}
+                  onToggleSelectSection={toggleSelectSectionIds}
+                  onSelectTask={(t) => setSelectedTaskId(t.id)}
+                  onToggleTask={handleToggleQuick}
+                  onArchiveTask={handleArchiveToggle}
+                  onQuickInlineAdd={handleQuickInlineAdd}
                   currentUser={currentUser}
                 />
-                <Pagination meta={paginationMeta} onPageChange={handlePageChange} />
-              </>
-            ) : (
-              <div className="text-center py-24"><div className="max-w-md mx-auto"><div className="w-20 h-20 mx-auto mb-6 rounded-full bg-blue-100 flex items-center justify-center"><Target className="w-10 h-10 text-blue-600" /></div><h3 className="text-xl font-semibold text-slate-900 mb-3">Tidak ada tugas ditemukan</h3><p className="text-slate-600 mb-6">Coba ubah filter atau buat tugas baru.</p></div></div>
+              ))}
+            </div>
+
+            {/* Floating Bulk Actions Bar */}
+            {selectedTaskIds.length > 0 && (
+              <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 max-w-[95vw] bg-[#1F4D3A] text-[#F7F5EF] px-4 py-2.5 rounded-2xl shadow-xl border border-[#2B5E49] flex flex-wrap lg:flex-nowrap items-center gap-2 text-xs whitespace-nowrap">
+                <span className="font-semibold px-2 py-0.5 rounded-full bg-[#2E6B52]">
+                  {selectedTaskIds.length} tugas dipilih
+                </span>
+
+                <select
+                  aria-label="Ubah PIC massal"
+                  defaultValue=""
+                  disabled={bulkBusy}
+                  onChange={(e) => {
+                    if (e.target.value) runBulkAction({ action: "assign", assignee_id: Number(e.target.value) })
+                    e.target.value = ""
+                  }}
+                  className="px-2 py-1 rounded-lg bg-[#285E48] border border-[#3B775E] text-[#F7F5EF] text-xs"
+                >
+                  <option value="">Ubah PIC...</option>
+                  {users.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Pindah proyek massal"
+                  defaultValue=""
+                  disabled={bulkBusy}
+                  onChange={(e) => {
+                    if (e.target.value !== "") {
+                      runBulkAction({
+                        action: "move_project",
+                        project_id: e.target.value === "none" ? null : Number(e.target.value),
+                      })
+                    }
+                    e.target.value = ""
+                  }}
+                  className="px-2 py-1 rounded-lg bg-[#285E48] border border-[#3B775E] text-[#F7F5EF] text-xs"
+                >
+                  <option value="">Pindah Proyek...</option>
+                  <option value="none">Tanpa Proyek</option>
+                  {projects
+                    .filter((p) => !p.is_template)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+
+                <select
+                  aria-label="Ubah prioritas massal"
+                  defaultValue=""
+                  disabled={bulkBusy}
+                  onChange={(e) => {
+                    if (e.target.value) runBulkAction({ action: "update_priority", priority: e.target.value })
+                    e.target.value = ""
+                  }}
+                  className="px-2 py-1 rounded-lg bg-[#285E48] border border-[#3B775E] text-[#F7F5EF] text-xs"
+                >
+                  <option value="">Prioritas...</option>
+                  <option value="high">Tinggi</option>
+                  <option value="medium">Sedang</option>
+                  <option value="low">Rendah</option>
+                </select>
+
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => runBulkAction({ action: "archive" })}
+                  className="px-2.5 py-1 rounded-lg bg-[#285E48] hover:bg-[#2E6B52] font-medium inline-flex items-center gap-1"
+                >
+                  <Archive className="w-3.5 h-3.5" /> Arsipkan
+                </button>
+
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => runBulkAction({ action: "delete" })}
+                  className="px-2.5 py-1 rounded-lg bg-[#F7B896] hover:bg-[#F2A67E] text-[#202B28] font-semibold inline-flex items-center gap-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Hapus
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedTaskIds([])}
+                  aria-label="Batalkan pilihan"
+                  className="p-1 rounded hover:bg-[#285E48] text-[#A7C4B2]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             )}
           </div>
-        )}
-
-        {viewMode === 'board' && (
-          // Tampilan Papan menggunakan tinggi penuh dari wrapper (flex-1)
-          <>
-            {isLoadingBoard ? (
-              <div className="flex items-center justify-center h-full"><div className="flex flex-col items-center space-y-4 text-slate-600"><div className="w-12 h-12 border-4 border-slate-200 border-t-blue-600 rounded-full animate-spin"></div><p className="text-lg font-semibold text-slate-900">Memuat papan tugas...</p></div></div>
-            ) : error ? (
-              <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-center h-full"><p className="text-red-700">{error}</p></div>
-            ) : boardData ? (
-              <BoardContainer
-                data={boardData}
-                onDragEnd={handleOnDragEnd}
-                onView={handleOpenDetailModal}
-                onEdit={handleOpenEditModal}
-                currentUser={currentUser}
-              />
-            ) : (
-              <div className="text-center py-24 h-full"><h3 className="text-xl font-semibold text-slate-900 mb-3">Tidak ada data papan</h3></div>
-            )}
-          </>
+        ) : viewMode === "timeline" ? (
+          <div className="p-4 h-full">
+            <TaskTimelineView
+              sections={sections}
+              onSelectTask={(t) => setSelectedTaskId(t.id)}
+              onRescheduleTask={handleRescheduleTimeline}
+            />
+          </div>
+        ) : (
+          /* Sela Warm Cream Kanban Board with Horizontal Column Reorder */
+          <div className="h-full overflow-x-auto px-4 py-4 custom-scrollbar bg-[#F7F5EF]">
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragStart={handleDragStart}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext
+                items={sections.map((s) => s.key)}
+                strategy={horizontalListSortingStrategy}
+              >
+                <div className="flex gap-3 h-full items-start">
+                  {sections.map((sec) => (
+                    <AsanaBoardColumn
+                      key={sec.key}
+                      section={sec}
+                      canReorderColumns={workspaceMode === "project" && Boolean(sec.columnId)}
+                      onSelectTask={(t) => setSelectedTaskId(t.id)}
+                      onToggleTask={handleToggleQuick}
+                      onQuickInlineAdd={handleQuickInlineAdd}
+                      currentUser={currentUser}
+                    />
+                  ))}
+                </div>
+              </SortableContext>
+              <DragOverlay>
+                {activeDragTask ? (
+                  <AsanaBoardCard
+                    task={activeDragTask}
+                    onSelect={() => {}}
+                    onToggle={() => {}}
+                    canModify={true}
+                    isDragging={true}
+                  />
+                ) : null}
+              </DragOverlay>
+            </DndContext>
+          </div>
         )}
       </div>
 
+      {/* Asana Right Slide-Over Task Detail Drawer */}
+      <TaskDrawer
+        taskId={selectedTaskId}
+        onClose={() => setSelectedTaskId(null)}
+        currentUser={currentUser}
+        users={users}
+        projects={projects}
+        labels={labels}
+        availableTasks={availableTasks}
+        onSelectTask={(t) => setSelectedTaskId(t.id)}
+        onOpenFullEdit={(t) => {
+          setSelectedTaskId(null)
+          setEditingTask(t)
+          setIsFormModalOpen(true)
+        }}
+        onMutated={() => {
+          refresh()
+          if (onRefreshProjects) onRefreshProjects()
+        }}
+      />
 
-      {/* Modals */}
-      {isEditModalOpen && (
-        <Modal isOpen={isEditModalOpen} onClose={handleCloseEditModal} title={editingTask ? "Edit Tugas" : "Buat Tugas Baru"}>
-          <div className="max-h-[80vh] overflow-y-auto p-1 pr-4 -mr-4 custom-scrollbar">
+      {/* Full Task Form Modal */}
+      {isFormModalOpen && (
+        <Modal
+          isOpen={isFormModalOpen}
+          onClose={() => {
+            setIsFormModalOpen(false)
+            setEditingTask(null)
+          }}
+          title={editingTask ? "Edit Tugas" : "Buat Tugas Baru"}
+        >
+          <div className="max-h-[78vh] overflow-y-auto pr-2 custom-scrollbar">
             <TaskForm
-              isFormOpen={isEditModalOpen} 
+              isFormOpen={isFormModalOpen}
               onSubmit={handleFormSubmit}
-              onCancel={handleCloseEditModal}
+              onCancel={() => {
+                setIsFormModalOpen(false)
+                setEditingTask(null)
+              }}
               task={editingTask}
               users={users}
+              projects={projects}
+              labels={labels}
+              onLabelsChanged={fetchLabels}
               currentUser={currentUser}
-              onAttachmentUpdate={refreshTasks}
-              initialParentId={initialParentId}
+              onAttachmentUpdate={refresh}
+              initialProjectId={workspaceMode === "project" ? projectId : null}
             />
           </div>
         </Modal>
       )}
 
-      {viewingTask && (
-        <TaskDetailModal
-          isOpen={isDetailModalOpen}
-          onClose={handleCloseDetailModal}
-          task={viewingTask}
-          currentUser={currentUser}
-          onView={handleOpenDetailModal} 
-          handleOpenCreateModal={handleOpenCreateModal} 
-        />
-      )}
-      
-      {/* Gaya untuk scrollbar DAN DRAGGING */}
-       <style jsx global>{`
-            .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
-            .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 3px; }
-            .custom-scrollbar::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 3px; }
-            .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #64748b; }
-            .custom-scrollbar { scrollbar-width: thin; scrollbar-color: #94a3b8 #f1f5f9; }
-            
-            .task-table-container {
-                cursor: grab;
-            }
-            .task-table-container:active {
-                cursor: grabbing;
-            }
-        `}</style>
+      {/* Trash Modal */}
+      <Modal isOpen={isTrashOpen} onClose={() => setIsTrashOpen(false)} title="Sampah Tugas">
+        <div className="space-y-2.5 max-h-[65vh] overflow-y-auto custom-scrollbar">
+          {loadingTrash ? (
+            <p className="text-xs text-[#6d6e6f] py-8 text-center">Memuat tugas terhapus...</p>
+          ) : trashedTasks.length === 0 ? (
+            <p className="text-xs text-[#6d6e6f] py-8 text-center">Sampah kosong.</p>
+          ) : (
+            trashedTasks.map((t) => (
+              <div
+                key={t.id}
+                className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[#f9f8f8] border border-[#edeae9]"
+              >
+                <div className="min-w-0">
+                  <p className="text-[13px] font-medium text-[#1e1f21] truncate">{t.title}</p>
+                  <p className="text-[11px] text-[#8b8c8e]">
+                    Dihapus {t.deleted_at ? new Date(t.deleted_at).toLocaleDateString("id-ID") : ""}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await restoreTask(t.id)
+                      setTrashedTasks((prev) => prev.filter((x) => x.id !== t.id))
+                      refresh()
+                      if (onRefreshProjects) onRefreshProjects()
+                    }}
+                    className="px-2.5 py-1 rounded bg-[#eef3fc] hover:bg-[#dfe9fa] text-[#4573d2] text-xs font-medium inline-flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3 h-3" /> Pulihkan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!window.confirm("Hapus permanen tugas ini?")) return
+                      await forceDeleteTask(t.id)
+                      setTrashedTasks((prev) => prev.filter((x) => x.id !== t.id))
+                    }}
+                    className="px-2.5 py-1 rounded bg-[#fdecec] hover:bg-[#fbd5d5] text-[#b42318] text-xs font-medium"
+                  >
+                    Hapus Permanen
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </Modal>
     </div>
   )
 }

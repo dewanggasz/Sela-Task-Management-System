@@ -1,197 +1,201 @@
-"use client"
-
-import { useState } from "react"
+import { useState, useEffect, useRef } from "react"
+import gsap from "gsap"
 import { login } from "../services/api"
-import { Loader2, Mail, Lock, Eye, EyeOff, Sparkles, Shield, ArrowRight } from "lucide-react"
+import { SelaWordmark } from "../components/SelaLogo"
+import SelaLoader from "../components/SelaLoader"
+import { Loader2, User, Lock, Eye, EyeOff, AlertCircle } from "lucide-react"
 
 export default function LoginPage({ onLoginSuccess }) {
-  const [email, setEmail] = useState("")
+  const [loginId, setLoginId] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const formPanelRef = useRef(null)
+  const brandPanelRef = useRef(null)
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const ctx = gsap.context(() => {
+      if (brandPanelRef.current) {
+        gsap.from(brandPanelRef.current.querySelectorAll(".sela-reveal"), {
+          y: 14,
+          opacity: 0,
+          duration: 0.55,
+          stagger: 0.08,
+          ease: "power2.out",
+          clearProps: "transform,opacity",
+        })
+      }
+      if (formPanelRef.current) {
+        gsap.from(formPanelRef.current, {
+          y: 14,
+          opacity: 0,
+          duration: 0.45,
+          ease: "power2.out",
+          clearProps: "transform,opacity",
+        })
+      }
+    })
+    return () => ctx.revert()
+  }, [])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError("")
     setIsLoading(true)
     try {
-      const response = await login({ email, password })
+      const response = await login({ login: loginId.trim(), password })
       onLoginSuccess(response.data.token)
     } catch (err) {
-      setError("Login gagal. Periksa kembali kredensial Anda.")
-      console.error("Login error:", err)
+      const msg =
+        err.response?.data?.errors?.login?.[0] ||
+        err.response?.data?.errors?.email?.[0] ||
+        err.response?.data?.message ||
+        "Login gagal. Periksa kembali email/username dan password Anda."
+      setError(msg)
     } finally {
       setIsLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-cyan-50/50 relative overflow-hidden">
-      {/* Background decorative elements */}
-      <div className="absolute top-0 left-0 w-96 h-96 bg-gradient-to-br from-blue-500/10 to-cyan-500/10 rounded-full blur-3xl animate-pulse" />
-      <div className="absolute bottom-0 right-0 w-96 h-96 bg-gradient-to-br from-indigo-500/10 to-blue-500/10 rounded-full blur-3xl animate-pulse delay-1000" />
-      <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-gradient-to-br from-cyan-500/5 to-blue-500/5 rounded-full blur-2xl animate-pulse delay-500" />
+    <div className="min-h-screen bg-[#F7F5EF] grid grid-cols-1 lg:grid-cols-12">
+      {/* Left Sela Forest Green Editorial Brand Panel + Official Three.js Breathing Mark */}
+      <section
+        ref={brandPanelRef}
+        className="hidden lg:flex lg:col-span-6 bg-[#1F4D3A] text-[#F7F5EF] flex-col justify-between p-12"
+      >
+        <div className="sela-reveal">
+          <SelaWordmark variant="dark-bg" className="h-8 w-auto" />
+        </div>
 
-      {/* Floating particles */}
-      <div className="absolute top-20 left-20 w-2 h-2 bg-blue-400 rounded-full animate-bounce delay-300" />
-      <div className="absolute top-40 right-32 w-1 h-1 bg-cyan-400 rounded-full animate-ping delay-700" />
-      <div className="absolute bottom-32 left-40 w-1.5 h-1.5 bg-indigo-400 rounded-full animate-pulse delay-1000" />
-      <div className="absolute bottom-20 right-20 w-1 h-1 bg-blue-400 rounded-full animate-bounce delay-500" />
-
-      <div className="relative z-10 min-h-screen flex items-center justify-center px-4 sm:px-6 lg:px-8 py-8">
-        <div className="w-full max-w-md">
-          {/* Main Card - Reduced height */}
-          <div className="relative backdrop-blur-xl bg-white/80 border border-white/20 rounded-3xl shadow-2xl p-6 md:p-8 overflow-hidden">
-            {/* Card background gradient */}
-            <div className="absolute inset-0 bg-gradient-to-br from-white/50 to-blue-50/30 rounded-3xl" />
-
-            {/* Subtle glow effect */}
-            <div className="absolute -inset-1 bg-gradient-to-r from-blue-500/20 to-cyan-500/20 rounded-3xl blur opacity-30" />
-
-            <div className="relative z-10">
-              {/* Header - Reduced spacing */}
-              <div className="text-center mb-6">
-                <div className="flex items-center justify-center mb-3">
-                  <div className="relative">
-                    <div className="p-3 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-2xl shadow-xl">
-                      <Shield className="w-6 h-6 text-white" />
-                    </div>
-                    <div className="absolute -top-1 -right-1 w-3 h-3 bg-gradient-to-br from-yellow-400 to-orange-500 rounded-full animate-pulse" />
-                  </div>
-                </div>
-
-                <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-slate-800 via-blue-600 to-cyan-600 bg-clip-text text-transparent mb-1">
-                  GotuGas
-                </h1>
-                <p className="text-slate-600 text-sm flex items-center justify-center gap-2">
-                  <Sparkles className="w-4 h-4 text-blue-500" />
-                  Selamat datang
-                </p>
-              </div>
-
-              {/* Form - Reduced spacing */}
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {/* Error Message */}
-                {error && (
-                  <div className="relative backdrop-blur-sm bg-red-50/80 border border-red-200/50 text-red-700 p-3 rounded-2xl text-sm animate-in slide-in-from-top duration-300">
-                    <div className="flex items-center gap-2">
-                      <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
-                      {error}
-                    </div>
-                  </div>
-                )}
-
-                {/* Email Field */}
-                <div className="space-y-2">
-                  <label htmlFor="email" className="block text-sm font-semibold text-slate-700 flex items-center gap-2">
-                    <Mail className="w-4 h-4 text-blue-500" />
-                    Email Address
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="email"
-                      id="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full px-4 py-3 backdrop-blur-sm bg-white/70 border-2 border-white/20 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50 transition-all duration-300 text-sm placeholder-slate-400 hover:bg-white/80 hover:border-white/30"
-                      placeholder="nama@contoh.com"
-                      required
-                      disabled={isLoading}
-                    />
-                    <div className="absolute inset-0 rounded-2xl bg-gradient-to-r from-blue-500/5 to-cyan-500/5 pointer-events-none" />
-                  </div>
-                </div>
-
-                {/* Password Field */}
-                <div className="space-y-2">
-                  <label
-                    htmlFor="password"
-                    className="block text-sm font-semibold text-slate-700 flex items-center gap-2"
-                  >
-                    <Lock className="w-4 h-4 text-blue-500" />
-                    Password
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? "text" : "password"}
-                      id="password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full px-4 py-3 pr-12 backdrop-blur-sm bg-white/70 border-2 border-white/20 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50 transition-all duration-300 text-sm placeholder-slate-400 hover:bg-white/80 hover:border-white/30"
-                      placeholder="••••••••"
-                      required
-                      disabled={isLoading}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-4 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors duration-200"
-                      disabled={isLoading}
-                    >
-                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                    </button>
-                    <div className="absolute inset-0 rounded-2xl bg-gradient-to-r from-blue-500/5 to-cyan-500/5 pointer-events-none" />
-                  </div>
-                </div>
-
-                {/* Submit Button */}
-                <div className="pt-2">
-                  <button type="submit" className="relative w-full group overflow-hidden" disabled={isLoading}>
-                    <div className="relative bg-gradient-to-r from-blue-500 to-cyan-500 text-white py-3 rounded-2xl font-semibold text-sm transition-all duration-300 hover:shadow-xl hover:shadow-blue-500/25 disabled:opacity-70 disabled:cursor-not-allowed group-hover:scale-[1.02] flex items-center justify-center gap-2">
-                      {/* Button background animation */}
-                      <div className="absolute inset-0 bg-gradient-to-r from-blue-600 to-cyan-600 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-
-                      <div className="relative z-10 flex items-center justify-center gap-2">
-                        {isLoading ? (
-                          <>
-                            <Loader2 className="w-5 h-5 animate-spin" />
-                            <span>Memuat...</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>Masuk</span>
-                            <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform duration-300" />
-                          </>
-                        )}
-                      </div>
-
-                      {/* Shimmer effect */}
-                      <div className="absolute inset-0 -skew-x-12 bg-gradient-to-r from-transparent via-white/20 to-transparent opacity-0 group-hover:opacity-100 group-hover:animate-shimmer" />
-                    </div>
-                  </button>
-                </div>
-
-                {/* Additional Info */}
-                <div className="text-center pt-3">
-                  <p className="text-xs text-slate-500 flex items-center justify-center gap-2">
-                    <Shield className="w-3 h-3" />
-                    Dilindungi dengan enkripsi end-to-end
-                  </p>
-                </div>
-              </form>
-            </div>
+        <div className="max-w-md space-y-6">
+          <div className="sela-reveal">
+            <SelaLoader size={120} variant="dark" mode="hero" />
           </div>
 
-          {/* Footer */}
-          
-        </div>
-      </div>
+          <div className="space-y-3 sela-reveal">
+            <h1 className="text-3xl font-bold tracking-tight leading-snug text-[#F7F5EF]">
+              Make room for meaningful work.
+            </h1>
+            <p className="text-sm text-[#DCE9E1] leading-relaxed">
+              Sebuah ruang kerja digital yang membantu tim mengurangi kekacauan, menemukan fokus, dan menyelesaikan pekerjaan yang benar-benar penting.
+            </p>
+          </div>
 
-      <style jsx>{`
-        @keyframes shimmer {
-          0% {
-            transform: translateX(-100%) skewX(-12deg);
-          }
-          100% {
-            transform: translateX(200%) skewX(-12deg);
-          }
-        }
-        
-        .animate-shimmer {
-          animation: shimmer 1.5s ease-in-out;
-        }
-      `}</style>
+          <div className="flex items-center gap-2 pt-1 sela-reveal">
+            {["Focus", "Clarity", "Flow"].map((pillar) => (
+              <span
+                key={pillar}
+                className="px-3 py-1 rounded-full bg-[#A7C4B2] text-[#202B28] text-xs font-semibold"
+              >
+                {pillar}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <p className="text-xs text-[#A7C4B2] sela-reveal">
+          sela · A calmer way to work.
+        </p>
+      </section>
+
+      {/* Right Warm Cream Login Form Panel */}
+      <main className="lg:col-span-6 flex items-center justify-center p-6 sm:p-10 bg-[#F7F5EF]">
+        <div
+          ref={formPanelRef}
+          className="w-full max-w-sm bg-white border border-[#E5E1D6] rounded-2xl p-7 shadow-[0_4px_24px_rgba(31,77,58,0.05)]"
+        >
+          <div className="mb-6">
+            <div className="mb-5 lg:hidden">
+              <SelaWordmark variant="light-bg" className="h-7 w-auto" />
+            </div>
+            <h2 className="text-xl font-bold text-[#202B28] tracking-tight">Masuk ke Sela</h2>
+            <p className="text-xs text-[#5A6863] mt-1">
+              A calmer way to work. Gunakan username atau email Anda.
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 p-3 rounded-lg bg-[#FDF0E8] border border-[#F7B896] text-[#6E2E14] text-xs"
+              >
+                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="login" className="block text-xs font-semibold text-[#202B28] mb-1.5">
+                Email atau Username
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-[#7B8984] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  id="login"
+                  name="login"
+                  autoComplete="username"
+                  value={loginId}
+                  onChange={(e) => setLoginId(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2.5 bg-white border border-[#CFC9BA] rounded-lg text-[13px] text-[#202B28] placeholder:text-[#7B8984] focus:outline-none focus:border-[#1F4D3A]"
+                  placeholder="admin atau admin@example.com"
+                  required
+                  disabled={isLoading}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="password" className="block text-xs font-semibold text-[#202B28] mb-1.5">
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#7B8984] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type={showPassword ? "text" : "password"}
+                  id="password"
+                  name="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full pl-9 pr-10 py-2.5 bg-white border border-[#CFC9BA] rounded-lg text-[13px] text-[#202B28] placeholder:text-[#7B8984] focus:outline-none focus:border-[#1F4D3A]"
+                  placeholder="Masukkan password"
+                  required
+                  disabled={isLoading}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#7B8984] hover:text-[#202B28]"
+                  disabled={isLoading}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full min-h-[42px] bg-[#1F4D3A] hover:bg-[#173B2C] text-[#F7F5EF] py-2.5 px-4 rounded-lg font-semibold text-sm transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Memverifikasi...</span>
+                </>
+              ) : (
+                <span>Masuk ke Ruang Kerja</span>
+              )}
+            </button>
+          </form>
+        </div>
+      </main>
     </div>
   )
 }

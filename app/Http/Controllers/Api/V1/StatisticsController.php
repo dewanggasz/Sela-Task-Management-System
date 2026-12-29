@@ -15,14 +15,11 @@ use Carbon\CarbonPeriod;
 
 class StatisticsController extends Controller
 {
-    /**
-     * Menyediakan semua data untuk dasbor statistik.
-     */
     public function index(Request $request)
     {
         $user = $request->user();
         $period = $request->input('period', '30d');
-        $endDate = now()->endOfDay(); // Pastikan akhir hari
+        $endDate = now()->endOfDay();
 
         if ($period === 'custom') {
             $request->validate(['start_date' => 'required|date', 'end_date' => 'required|date|after_or_equal:start_date']);
@@ -34,7 +31,7 @@ class StatisticsController extends Controller
             $startDate = $endDate->copy()->subDays(89)->startOfDay();
         } elseif ($period === '7d') {
             $startDate = $endDate->copy()->subDays(6)->startOfDay();
-        } else { // default to 30d
+        } else {
             $startDate = $endDate->copy()->subDays(29)->startOfDay();
         }
 
@@ -43,17 +40,15 @@ class StatisticsController extends Controller
 
         if ($user->hasAdminPrivileges() && $selectedUserId) {
             $baseQuery->where(function ($q) use ($selectedUserId) {
-                $q->where('user_id', $selectedUserId)
-                ->orWhereHas('collaborators', fn($subQ) => $subQ->where('users.id', $selectedUserId));
+                $q->where('assignee_id', $selectedUserId)
+                  ->orWhere('user_id', $selectedUserId)
+                  ->orWhereHas('collaborators', fn($subQ) => $subQ->where('users.id', $selectedUserId));
             });
-        } elseif ($user->hasAdminPrivileges() && !$selectedUserId) {
-            // $baseQuery->whereHas('user', function ($query) {
-            //     $query->where('role', '!=', 'admin');
-            // });
         } elseif (!$user->hasAdminPrivileges()) {
             $baseQuery->where(function ($q) use ($user) {
-                $q->where('user_id', $user->id)
-                ->orWhereHas('collaborators', fn($subQ) => $subQ->where('users.id', $user->id));
+                $q->where('assignee_id', $user->id)
+                  ->orWhere('user_id', $user->id)
+                  ->orWhereHas('collaborators', fn($subQ) => $subQ->where('users.id', $user->id));
             });
         }
 
@@ -61,7 +56,7 @@ class StatisticsController extends Controller
         if ($selectedUserId && $period !== 'custom') {
             $individualMoodData = $this->getIndividualMoodSummary($selectedUserId, $startDate, $endDate);
         }
-        
+
         $performanceData = [];
         if ($user->hasAdminPrivileges()) {
             $performanceData = $this->getPerformanceData($startDate, $endDate, $selectedUserId);
@@ -87,7 +82,25 @@ class StatisticsController extends Controller
         $completedInPeriod = (clone $periodQuery)->where('status', 'completed')->count();
         $cancelledInPeriod = (clone $periodQuery)->where('status', 'cancelled')->count();
         $inProgressInPeriod = (clone $periodQuery)->where('status', 'in_progress')->count();
-        $overdue = (clone $query)->where('status', '!=', 'completed')->whereNotNull('due_date')->whereDate('due_date', '<', now())->count();
+
+        // Overdue aktif: belum selesai/batal, belum diarsipkan, dan belum diajukan review tepat waktu
+        $overdue = (clone $query)
+            ->whereNull('archived_at')
+            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->whereNotNull('due_date')
+            ->where('due_date', '<', now())
+            ->where(function ($q) {
+                $q->where('review_status', '!=', 'pending_review')
+                  ->orWhereNull('submitted_at')
+                  ->orWhereColumn('submitted_at', '>', 'due_date');
+            })
+            ->count();
+
+        $pendingReview = (clone $query)
+            ->whereNull('archived_at')
+            ->where('review_status', 'pending_review')
+            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->count();
 
         return [
             'created_in_period' => $createdInPeriod,
@@ -95,19 +108,13 @@ class StatisticsController extends Controller
             'cancelled_in_period' => $cancelledInPeriod,
             'in_progress_in_period' => $inProgressInPeriod,
             'overdue' => $overdue,
+            'pending_review' => $pendingReview,
         ];
     }
 
-    /**
-     * --- LOGIKA BARU UNTUK GRAFIK TUGAS DINAMIS ---
-     * Mengelompokkan data tren pembuatan tugas berdasarkan rentang waktu.
-     */
     private function getTrendData(Builder $query, Carbon $startDate, Carbon $endDate, string $period): Collection
     {
         $daysDifference = $startDate->diffInDays($endDate);
-
-        $groupByFormat = '';
-        $periodIteratorInterval = '';
 
         if ($period === 'this_year' || ($period === 'custom' && $daysDifference > 90)) {
             $groupByFormat = '%Y-%m';
@@ -133,13 +140,11 @@ class StatisticsController extends Controller
         $periodIterator = CarbonPeriod::create($startDate, $periodIteratorInterval, $endDate);
 
         foreach ($periodIterator as $date) {
-            $key = '';
-            $label = '';
             if ($periodIteratorInterval === '1 month') {
                 $key = $date->format('Y-m');
                 $label = $date->isoFormat('MMM YYYY');
             } elseif ($periodIteratorInterval === '1 week') {
-                $key = $date->format('o-W'); // ISO-8601 format Tahun-Minggu
+                $key = $date->format('o-W');
                 $label = 'Minggu ' . $date->format('W');
             } else {
                 $key = $date->format('Y-m-d');
@@ -155,15 +160,9 @@ class StatisticsController extends Controller
         return $trendData;
     }
 
-    /**
-     * Mengelompokkan data tren velocity (story points selesai) berdasarkan rentang waktu.
-     */
     private function getVelocityTrendData(Builder $query, Carbon $startDate, Carbon $endDate, string $period): Collection
     {
         $daysDifference = $startDate->diffInDays($endDate);
-
-        $groupByFormat = '';
-        $periodIteratorInterval = '';
 
         if ($period === 'this_year' || ($period === 'custom' && $daysDifference > 90)) {
             $groupByFormat = '%Y-%m';
@@ -176,26 +175,30 @@ class StatisticsController extends Controller
             $periodIteratorInterval = '1 day';
         }
 
-        // PERUBAHAN UTAMA DI SINI:
+        // Gunakan submitted_at/completed_at (fallback updated_at) dan hanya leaf tasks agar bobot tidak terhitung ganda
+        $completionTimestamp = 'COALESCE(submitted_at, completed_at, updated_at)';
+
         $actualData = $query
-            ->where('status', 'completed') // Hanya ambil tugas yang selesai
-            ->whereBetween('updated_at', [$startDate, $endDate]) // Berdasarkan kapan diselesaikan
+            ->where('status', 'completed')
+            ->whereNotIn('id', function ($sub) {
+                $sub->select('parent_task_id')
+                    ->from('tasks')
+                    ->whereNull('deleted_at')
+                    ->whereNotNull('parent_task_id');
+            })
+            ->whereRaw("{$completionTimestamp} BETWEEN ? AND ?", [$startDate, $endDate])
             ->select(
-                DB::raw("DATE_FORMAT(updated_at, '{$groupByFormat}') as period_key"),
-                // Gunakan SUM(story_points) bukan COUNT(*)
-                DB::raw('SUM(story_points) as total_sp') 
+                DB::raw("DATE_FORMAT({$completionTimestamp}, '{$groupByFormat}') as period_key"),
+                DB::raw('SUM(COALESCE(story_points, 1)) as total_weight')
             )
             ->groupBy('period_key')
             ->orderBy('period_key')
-            // Ambil total_sp
-            ->pluck('total_sp', 'period_key'); 
+            ->pluck('total_weight', 'period_key');
 
         $trendData = new Collection();
         $periodIterator = CarbonPeriod::create($startDate, $periodIteratorInterval, $endDate);
 
         foreach ($periodIterator as $date) {
-            $key = '';
-            $label = '';
             if ($periodIteratorInterval === '1 month') {
                 $key = $date->format('Y-m');
                 $label = $date->isoFormat('MMM YYYY');
@@ -209,9 +212,7 @@ class StatisticsController extends Controller
 
             $trendData->push([
                 'name' => $label,
-                // Pastikan key di sini (Story Points Selesai)
-                // akan sama dengan 'dataKey' di frontend
-                'Story Points Selesai' => $actualData->get($key, 0) ?? 0, 
+                'Bobot Selesai' => (float) ($actualData->get($key, 0) ?? 0),
             ]);
         }
 
@@ -222,22 +223,36 @@ class StatisticsController extends Controller
     {
         $statusCounts = $query->whereBetween('created_at', [$startDate, $endDate])
             ->select('status', DB::raw('count(*) as total'))
-            ->groupBy('status')->pluck('total', 'status');
+            ->groupBy('status')
+            ->pluck('total', 'status');
 
         return collect([
-            'not_started' => ['name' => 'Belum Dimulai', 'value' => 0, 'fill' => '#9ca3af'],
-            'in_progress' => ['name' => 'Dikerjakan', 'value' => 0, 'fill' => '#3b82f6'],
-            'completed' => ['name' => 'Selesai', 'value' => 0, 'fill' => '#22c55e'],
-            'cancelled' => ['name' => 'Dibatalkan', 'value' => 0, 'fill' => '#ef4444'],
+            'not_started' => ['key' => 'not_started', 'name' => 'Belum Dimulai', 'value' => 0, 'fill' => '#A7C4B2'],
+            'in_progress' => ['key' => 'in_progress', 'name' => 'Dikerjakan', 'value' => 0, 'fill' => '#7DA6F7'],
+            'completed' => ['key' => 'completed', 'name' => 'Selesai', 'value' => 0, 'fill' => '#1F4D3A'],
+            'cancelled' => ['key' => 'cancelled', 'name' => 'Dibatalkan', 'value' => 0, 'fill' => '#F7B896'],
         ])->map(function ($item, $key) use ($statusCounts) {
             $item['value'] = $statusCounts->get($key, 0);
             return $item;
         })->values();
     }
 
+    private function moodScoreSql(string $column = 'mood'): string
+    {
+        // Perbaikan: dukung mood 'angry' agar tidak terhitung 0
+        return "CASE {$column}
+            WHEN 'joyful' THEN 5
+            WHEN 'excited' THEN 4
+            WHEN 'happy' THEN 3
+            WHEN 'neutral' THEN 2
+            WHEN 'sad' THEN 1
+            WHEN 'angry' THEN 1
+            ELSE NULL END";
+    }
+
     private function getOverallMoodSummary($user, Carbon $startDate, Carbon $endDate): ?array
     {
-        $moodScoreCase = "CASE mood WHEN 'joyful' THEN 5 WHEN 'excited' THEN 4 WHEN 'happy' THEN 3 WHEN 'neutral' THEN 2 WHEN 'sad' THEN 1 ELSE 0 END";
+        $moodScoreCase = $this->moodScoreSql('journals.mood');
 
         $query = Journal::query()
             ->whereBetween('entry_date', [$startDate, $endDate])
@@ -249,33 +264,24 @@ class StatisticsController extends Controller
         } else {
             $query->where('user_id', $user->id);
         }
-        
-        $averageScore = $query->select(DB::raw("AVG($moodScoreCase) as avg_score"))
-                            ->value('avg_score');
+
+        $averageScore = $query->select(DB::raw("AVG($moodScoreCase) as avg_score"))->value('avg_score');
 
         if ($averageScore === null) {
             return null;
         }
 
-        return [
-            'average_score' => (float) $averageScore,
-        ];
+        return ['average_score' => (float) $averageScore];
     }
 
     private function getIndividualMoodSummary($userId, Carbon $startDate, Carbon $endDate): ?array
     {
-        $moodScoreCase = "CASE mood 
-            WHEN 'joyful' THEN 5 
-            WHEN 'excited' THEN 4 
-            WHEN 'happy' THEN 3 
-            WHEN 'neutral' THEN 2 
-            WHEN 'sad' THEN 1 
-            ELSE 0 END";
+        $moodScoreCase = $this->moodScoreSql('mood');
 
         $averageScore = Journal::query()
             ->where('user_id', $userId)
             ->whereBetween('entry_date', [$startDate, $endDate])
-            ->whereNotNull('mood') // Hanya hitung entri yang memiliki mood
+            ->whereNotNull('mood')
             ->select(DB::raw("AVG($moodScoreCase) as avg_score"))
             ->value('avg_score');
 
@@ -291,26 +297,62 @@ class StatisticsController extends Controller
 
     private function getPerformanceData(Carbon $startDate, Carbon $endDate, ?string $selectedUserId): Collection
     {
-        $query = User::query();
-        
+        $usersQuery = User::query();
+
         if ($selectedUserId) {
-            $query->where('id', $selectedUserId);
+            $usersQuery->where('id', $selectedUserId);
         } else {
-            $query->whereIn('role', ['employee', 'semi_admin']);
+            $usersQuery->whereIn('role', ['employee', 'semi_admin']);
         }
 
-        return $query->with([
-            'createdTasks' => function ($query) use ($startDate, $endDate) {
-                $query->select(['id', 'user_id', 'status', 'due_date', 'updated_at'])
-                    ->whereBetween('created_at', [$startDate, $endDate]);
-            }
-        ])->get()->map(function ($user) {
-            $tasksInPeriod = $user->createdTasks;
+        $users = $usersQuery->get();
+        $now = now();
+
+        // Hitung seluruh tugas (termasuk yang sudah diarsipkan) agar histori performa karyawan tidak hilang
+        return $users->map(function ($user) use ($startDate, $endDate, $now) {
+            $tasksInPeriod = Task::query()
+                ->where(function (Builder $periodQ) use ($startDate, $endDate) {
+                    $periodQ->whereBetween('created_at', [$startDate, $endDate])
+                        ->orWhereBetween('completed_at', [$startDate, $endDate])
+                        ->orWhereBetween('due_date', [$startDate, $endDate]);
+                })
+                ->where(function (Builder $q) use ($user) {
+                    $q->where('assignee_id', $user->id)
+                      ->orWhere(function (Builder $sub) use ($user) {
+                          $sub->whereNull('assignee_id')
+                              ->where(function (Builder $inner) use ($user) {
+                                  $inner->where('user_id', $user->id)
+                                        ->orWhereHas('collaborators', fn($c) => $c->where('users.id', $user->id)->where('task_user.permission', 'edit'));
+                              });
+                      });
+                })
+                ->select(['id', 'status', 'review_status', 'due_date', 'submitted_at', 'completed_at', 'archived_at', 'updated_at'])
+                ->get();
+
             $completed = $tasksInPeriod->where('status', 'completed')->count();
             $cancelled = $tasksInPeriod->where('status', 'cancelled')->count();
-            $overdue = $tasksInPeriod->whereNotIn('status', ['completed', 'cancelled'])->where('due_date', '<', now())->count();
-            $inProgressOnTime = $tasksInPeriod->where('status', 'in_progress')->where(fn($q) => $q->where('due_date', '>=', now())->orWhereNull('due_date'))->count();
-            $notStartedOnTime = $tasksInPeriod->where('status', 'not_started')->where(fn($q) => $q->where('due_date', '>=', now())->orWhereNull('due_date'))->count();
+            $overdue = $tasksInPeriod
+                ->whereNull('archived_at')
+                ->whereNotIn('status', ['completed', 'cancelled'])
+                ->filter(function ($t) use ($now) {
+                    if (!$t->due_date || !$t->due_date->lt($now)) {
+                        return false;
+                    }
+                    // Jika sudah diajukan review sebelum tenggat, tidak dihitung terlambat
+                    if ($t->review_status === 'pending_review' && $t->submitted_at && $t->submitted_at->lte($t->due_date)) {
+                        return false;
+                    }
+                    return true;
+                })
+                ->count();
+            $inProgressOnTime = $tasksInPeriod
+                ->where('status', 'in_progress')
+                ->filter(fn($t) => !$t->due_date || $t->due_date->gte($now) || ($t->review_status === 'pending_review' && $t->submitted_at && $t->submitted_at->lte($t->due_date)))
+                ->count();
+            $notStartedOnTime = $tasksInPeriod
+                ->where('status', 'not_started')
+                ->filter(fn($t) => !$t->due_date || $t->due_date->gte($now))
+                ->count();
 
             return [
                 'name' => $user->name,
@@ -327,9 +369,6 @@ class StatisticsController extends Controller
     {
         $daysDifference = $startDate->diffInDays($endDate);
 
-        $groupByFormat = '';
-        $periodIteratorInterval = '';
-
         if ($period === 'this_year' || ($period === 'custom' && $daysDifference > 90)) {
             $groupByFormat = '%Y-%m';
             $periodIteratorInterval = '1 month';
@@ -341,10 +380,11 @@ class StatisticsController extends Controller
             $periodIteratorInterval = '1 day';
         }
 
-        $moodScoreCase = "CASE journals.mood WHEN 'joyful' THEN 5 WHEN 'excited' THEN 4 WHEN 'happy' THEN 3 WHEN 'neutral' THEN 2 WHEN 'sad' THEN 1 ELSE 0 END";
+        $moodScoreCase = $this->moodScoreSql('journals.mood');
 
         $query = Journal::query()
             ->whereBetween('entry_date', [$startDate, $endDate])
+            ->whereNotNull('journals.mood')
             ->join('users', 'journals.user_id', '=', 'users.id')
             ->select(
                 DB::raw("DATE_FORMAT(entry_date, '{$groupByFormat}') as period_key"),
@@ -356,18 +396,16 @@ class StatisticsController extends Controller
         } else {
             $query->where('journals.user_id', $user->id);
         }
-        
+
         $actualData = $query->groupBy('period_key')
-                            ->orderBy('period_key')
-                            ->get()
-                            ->keyBy('period_key');
+            ->orderBy('period_key')
+            ->get()
+            ->keyBy('period_key');
 
         $trendData = new Collection();
         $periodIterator = CarbonPeriod::create($startDate, $periodIteratorInterval, $endDate);
 
         foreach ($periodIterator as $date) {
-            $key = '';
-            $label = '';
             if ($periodIteratorInterval === '1 month') {
                 $key = $date->format('Y-m');
                 $label = $date->isoFormat('MMM YYYY');
@@ -378,7 +416,7 @@ class StatisticsController extends Controller
                 $key = $date->format('Y-m-d');
                 $label = $date->format('d M');
             }
-            
+
             $trendData->push([
                 'name' => $label,
                 'score' => $actualData->has($key) ? (float) $actualData->get($key)->avg_score : null,
@@ -387,10 +425,10 @@ class StatisticsController extends Controller
 
         return $trendData;
     }
-    
-     private function getKpiData($loggedInUser, Carbon $startDate, Carbon $endDate, ?string $selectedUserId): Collection
+
+    private function getKpiData($loggedInUser, Carbon $startDate, Carbon $endDate, ?string $selectedUserId): Collection
     {
-        $usersQuery = User::select(['id', 'name', 'profile_photo_path', 'jabatan', 'role'])
+        $usersQuery = User::select(['id', 'name', 'profile_photo_path', 'jabatan', 'division', 'role'])
             ->whereIn('role', ['employee', 'semi_admin']);
 
         if ($selectedUserId) {
@@ -398,82 +436,189 @@ class StatisticsController extends Controller
         }
 
         $users = $usersQuery->get();
-        $userIds = $users->pluck('id');
+        if ($users->isEmpty()) {
+            return collect();
+        }
 
-        $basePointsCase = "COALESCE(story_points, 1.0)"; 
+        $userIdSet = $users->pluck('id')->flip();
+        $now = now();
 
-        $timelinessMultiplierCase = "
-            CASE 
-                WHEN status = 'completed' AND (updated_at <= due_date OR due_date IS NULL) THEN 1.0
-                WHEN status = 'completed' AND updated_at > due_date THEN 0.5
-                WHEN status != 'completed' AND status != 'cancelled' AND due_date < NOW() THEN -1.0
-                ELSE 0.0
-            END
-        ";
-        
-        $tasksWithScores = DB::table('tasks')
-            ->select(
-                'id',
-                'status',
-                'updated_at',
-                'due_date',
-                'story_points', // <-- Ambil story_points
-                
-                // Poin maksimal yang mungkin didapat adalah story points itu sendiri
-                DB::raw("($basePointsCase) as base_points"), 
-                
-                // Skor aktual adalah Poin * Multiplier Waktu
-                DB::raw("($basePointsCase * $timelinessMultiplierCase) as actual_score_contribution")
-            )
-            ->whereBetween('created_at', [$startDate, $endDate])
-            // PENTING: Hanya hitung leaf tasks (yang tidak punya anak)!
-            // Kita filter tugas yang ID-nya TIDAK ADA di kolom 'parent_task_id'
-            // Ini adalah cara efisien untuk menemukan leaf tasks
-            ->whereNotIn('id', function ($query) {
-                $query->select('parent_task_id')
-                      ->from('tasks')
-                      ->whereNotNull('parent_task_id');
-            });
-
-        $kpiResults = DB::table('task_user')
-            ->joinSub($tasksWithScores, 'tasks_with_scores', function ($join) {
-                $join->on('task_user.task_id', '=', 'tasks_with_scores.id');
+        // Ambil semua leaf task dalam periode (termasuk yang sudah diarsipkan agar histori KPI utuh)
+        // Periode dihitung berdasarkan tanggal selesai/pengajuan (untuk tugas selesai) atau tanggal tenggat/dibuat (untuk tugas aktif).
+        $leafTasks = Task::query()
+            ->where('status', '!=', 'cancelled')
+            ->whereNotIn('id', function ($sub) {
+                $sub->select('parent_task_id')
+                    ->from('tasks')
+                    ->whereNull('deleted_at')
+                    ->whereNotNull('parent_task_id');
             })
-            ->select(
-                'task_user.user_id',
-                DB::raw('SUM(tasks_with_scores.base_points) as max_possible_score'),
-                DB::raw('SUM(tasks_with_scores.actual_score_contribution) as actual_score')
-            )
-            ->whereIn('task_user.user_id', $userIds)
-            ->groupBy('task_user.user_id')
-            ->get()
-            ->keyBy('user_id');
+            ->where(function (Builder $q) use ($startDate, $endDate) {
+                $q->where(function (Builder $doneQ) use ($startDate, $endDate) {
+                    $doneQ->where('status', 'completed')
+                        ->whereRaw('COALESCE(submitted_at, completed_at, updated_at) BETWEEN ? AND ?', [$startDate, $endDate]);
+                })
+                ->orWhere(function (Builder $activeDueQ) use ($startDate, $endDate) {
+                    $activeDueQ->where('status', '!=', 'completed')
+                        ->whereNull('archived_at')
+                        ->whereNotNull('due_date')
+                        ->whereBetween('due_date', [$startDate, $endDate]);
+                })
+                ->orWhere(function (Builder $activeNoDueQ) use ($startDate, $endDate) {
+                    $activeNoDueQ->where('status', '!=', 'completed')
+                        ->whereNull('archived_at')
+                        ->whereNull('due_date')
+                        ->whereBetween('created_at', [$startDate, $endDate]);
+                });
+            })
+            ->with(['collaborators' => function ($q) {
+                $q->wherePivot('permission', 'edit')->select('users.id');
+            }])
+            ->get([
+                'id', 'user_id', 'assignee_id', 'status', 'review_status', 'story_points',
+                'due_date', 'submitted_at', 'completed_at', 'archived_at', 'revision_count', 'updated_at', 'created_at',
+            ]);
 
-        return $users->map(function ($user) use ($kpiResults) {
-            $userKpi = $kpiResults->get($user->id);
+        // Inisialisasi akumulator metrik KPI per karyawan
+        $buckets = [];
+        foreach ($users as $u) {
+            $buckets[$u->id] = [
+                'max_possible_score' => 0.0,
+                'actual_score' => 0.0,
+                'evaluated_tasks' => 0,
+                'completed_tasks' => 0,
+                'completed_weight' => 0.0,
+                'on_time_tasks' => 0,
+                'late_tasks' => 0,
+                'overdue_active' => 0,
+                'active_on_track' => 0,
+                'pending_review' => 0,
+                'revision_count' => 0,
+            ];
+        }
 
-            $maxPossibleScore = $userKpi->max_possible_score ?? 0;
-            $actualScore = $userKpi->actual_score ?? 0;
-
-            if ($maxPossibleScore > 0) {
-                $efficiencyScore = ($actualScore / $maxPossibleScore) * 100;
+        foreach ($leafTasks as $task) {
+            // Atribusi PIC yang adil:
+            // 1. Jika ada assignee_id (PIC utama), skor & bobot hanya jatuh ke PIC utama.
+            // 2. Jika belum ada PIC, fallback ke kolaborator dengan izin 'edit' (bukan viewer/commenter), atau pembuat jika tidak ada editor.
+            $ownerIds = [];
+            if ($task->assignee_id) {
+                $ownerIds = [$task->assignee_id];
             } else {
-                $efficiencyScore = 0;
+                $editorIds = $task->collaborators->pluck('id')->all();
+                $ownerIds = !empty($editorIds) ? $editorIds : [$task->user_id];
             }
 
-            $finalScore = round(max(0, min(100, $efficiencyScore)));
+            $weight = (float) ($task->story_points ?? 1.0);
+            if ($weight <= 0) {
+                $weight = 1.0;
+            }
+            $revisions = (int) ($task->revision_count ?? 0);
+
+            foreach ($ownerIds as $uid) {
+                if (!$userIdSet->has($uid)) {
+                    continue;
+                }
+
+                $b = &$buckets[$uid];
+                $b['revision_count'] += $revisions;
+
+                if ($task->status === 'completed') {
+                    $effectiveDone = $task->submitted_at ?? $task->completed_at ?? $task->updated_at;
+                    $b['completed_tasks']++;
+                    $b['completed_weight'] += $weight;
+                    $b['evaluated_tasks']++;
+                    $b['max_possible_score'] += $weight;
+
+                    if (!$task->due_date || ($effectiveDone && $effectiveDone->lte($task->due_date))) {
+                        $b['on_time_tasks']++;
+                        // Penalti ringan kualitas jika mengalami >= 2x revisi berulang
+                        $multiplier = $revisions >= 2 ? 0.90 : 1.00;
+                    } else {
+                        $b['late_tasks']++;
+                        $hoursLate = $task->due_date->diffInHours($effectiveDone);
+                        $multiplier = $hoursLate <= 72 ? 0.65 : 0.40;
+                    }
+
+                    $b['actual_score'] += ($weight * $multiplier);
+                } else {
+                    // Tugas aktif (belum selesai & belum batal)
+                    if ($task->review_status === 'pending_review') {
+                        $b['pending_review']++;
+                    }
+
+                    $submittedOnTime = $task->review_status === 'pending_review'
+                        && $task->submitted_at
+                        && (!$task->due_date || $task->submitted_at->lte($task->due_date));
+
+                    $isOverdue = $task->due_date && $task->due_date->lt($now) && !$submittedOnTime;
+
+                    if ($isOverdue) {
+                        $b['overdue_active']++;
+                        $b['evaluated_tasks']++;
+                        $b['max_possible_score'] += $weight;
+
+                        $hoursOverdue = $task->due_date->diffInHours($now);
+                        $penaltyMultiplier = $hoursOverdue <= 72 ? -0.50 : -1.00;
+                        $b['actual_score'] += ($weight * $penaltyMultiplier);
+                    } else {
+                        // Tugas aktif yang masih on-track (atau sudah diajukan review tepat waktu) TIDAK memotong denominator KPI
+                        $b['active_on_track']++;
+                    }
+                }
+                unset($b);
+            }
+        }
+
+        return $users->map(function ($user) use ($buckets) {
+            $b = $buckets[$user->id];
+            $maxPossible = $b['max_possible_score'];
+            $actual = $b['actual_score'];
+            $evaluated = $b['evaluated_tasks'];
+
+            $efficiencyScore = null;
+            if ($evaluated > 0 && $maxPossible > 0) {
+                $raw = ($actual / $maxPossible) * 100;
+                $efficiencyScore = (int) round(max(0, min(100, $raw)));
+            }
+
+            $onTimeRate = $b['completed_tasks'] > 0
+                ? (int) round(($b['on_time_tasks'] / $b['completed_tasks']) * 100)
+                : null;
 
             return [
                 'id' => $user->id,
                 'name' => $user->name,
                 'profile_photo_url' => $user->profile_photo_url,
                 'jabatan' => $user->jabatan,
-                'efficiency_score' => $finalScore,
+                'division' => $user->division,
+                'efficiency_score' => $efficiencyScore,
+                'on_time_rate' => $onTimeRate,
                 'stats' => [
-                    'actual_score' => round($actualScore, 2),
-                    'max_possible_score' => $maxPossibleScore
-                ]
+                    'actual_score' => round($actual, 2),
+                    'max_possible_score' => round($maxPossible, 2),
+                    'evaluated_tasks' => $evaluated,
+                    'completed_tasks' => $b['completed_tasks'],
+                    'completed_weight' => round($b['completed_weight'], 1),
+                    'on_time_tasks' => $b['on_time_tasks'],
+                    'late_tasks' => $b['late_tasks'],
+                    'overdue_active' => $b['overdue_active'],
+                    'active_on_track' => $b['active_on_track'],
+                    'pending_review' => $b['pending_review'],
+                    'revision_count' => $b['revision_count'],
+                ],
             ];
-        })->sortByDesc('efficiency_score')->values();
+        })->sort(function ($a, $b) {
+            // Karyawan yang sudah punya tugas terevaluasi tampil di atas
+            $aHas = $a['efficiency_score'] !== null ? 1 : 0;
+            $bHas = $b['efficiency_score'] !== null ? 1 : 0;
+            if ($aHas !== $bHas) {
+                return $bHas <=> $aHas;
+            }
+            if (($a['efficiency_score'] ?? -1) !== ($b['efficiency_score'] ?? -1)) {
+                return ($b['efficiency_score'] ?? -1) <=> ($a['efficiency_score'] ?? -1);
+            }
+            return ($b['stats']['completed_weight'] ?? 0) <=> ($a['stats']['completed_weight'] ?? 0);
+        })->values();
     }
 }

@@ -23,17 +23,13 @@ class AnnouncementController extends Controller
             'month' => 'required|integer|min:1|max:12',
         ]);
 
-        $year = $validated['year'];
-        $month = $validated['month'];
+        $year = (int) $validated['year'];
+        $month = (int) $validated['month'];
 
-        // Logika untuk mengambil event yang tumpang tindih dengan bulan yang dilihat
-        // Ambil event yang dimulai SEBELUM 7 hari setelah akhir bulan
-        // dan berakhir SETELAH 7 hari sebelum awal bulan
-        // Ini memastikan event multi-minggu/bulan tetap tertangkap
-        $startDate = Carbon::now()->setYear($year)->setMonth($month)->startOfMonth()->subDays(7);
-        $endDate = Carbon::now()->setYear($year)->setMonth($month)->endOfMonth()->addDays(7);
+        $startDate = Carbon::create($year, $month, 1)->startOfMonth()->subDays(7);
+        $endDate = Carbon::create($year, $month, 1)->endOfMonth()->addDays(7);
 
-        $announcements = Announcement::with('user:id,name,profile_photo_url')
+        $announcements = Announcement::with('user:id,name,profile_photo_path')
             ->where(function ($query) use ($startDate, $endDate) {
                 // 1. Event yang dimulai di dalam rentang
                 $query->whereBetween('start_date', [$startDate, $endDate])
@@ -77,7 +73,7 @@ class AnnouncementController extends Controller
         // --- AKHIR PERBAIKAN ---
 
         // 3. Load relasi user secara manual (karena $user->announcements() tidak otomatis me-load-nya)
-        return response()->json($announcement->load('user:id,name,profile_photo_url'), 201);
+        return response()->json($announcement->load('user:id,name,profile_photo_path'), 201);
     }
 
     /**
@@ -90,7 +86,7 @@ class AnnouncementController extends Controller
         // $this->authorize('view', $announcement); 
         
         // Untuk saat ini, kita izinkan siapa saja melihat detail
-        return response()->json($announcement->load('user:id,name,profile_photo_url'));
+        return response()->json($announcement->load('user:id,name,profile_photo_path'));
     }
 
     /**
@@ -111,7 +107,7 @@ class AnnouncementController extends Controller
 
         $announcement->update($validated);
 
-        return response()->json($announcement->load('user:id,name,profile_photo_url'));
+        return response()->json($announcement->load('user:id,name,profile_photo_path'));
     }
 
     /**

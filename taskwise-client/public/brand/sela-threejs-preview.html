@@ -1,0 +1,16 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>sela, ruang di antara</title>
+<style>body{margin:0;background:#F7F5EF;color:#202B28;font:15px Helvetica,Arial,sans-serif;text-align:center}canvas{display:block;margin:auto}button{width:40px;height:40px;border-radius:50%;border:2px solid #A7C4B2;margin:6px;cursor:pointer}</style>
+<canvas id="c"></canvas><p><label>Jarak ruang <input id="g" type="range" min="0" max="24" value="0"></label></p><div id="b"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const R=new THREE.WebGLRenderer({canvas:c,antialias:true}),sc=new THREE.Scene(),cam=new THREE.OrthographicCamera(-75,75,75,-75,.1,10);cam.position.z=5;
+function shape(d){const s=new THREE.Shape();let x=0,y=0;for(const [,k,a] of d.matchAll(/([MCHZ])([^MCHZ]*)/g)){const n=(a.match(/[\d.]+/g)||[]).map(Number);const X=v=>v-50,Y=v=>50-v;
+if(k=='M'){[x,y]=n;s.moveTo(X(x),Y(y))}if(k=='H'){x=n[0];s.lineTo(X(x),Y(y))}if(k=='C')for(let i=0;i<n.length;i+=6){s.bezierCurveTo(X(n[i]),Y(n[i+1]),X(n[i+2]),Y(n[i+3]),X(n[i+4]),Y(n[i+5]));x=n[i+4];y=n[i+5]}}return s}
+const m=['M8 44C8 24 24 8 44 8H80C86.6 8 92 13.4 92 20C92 26.6 86.6 32 80 32H52C40 32 36 56 20 56C13.4 56 8 50.6 8 44Z','M92 56C92 76 76 92 56 92H20C13.4 92 8 86.6 8 80C8 73.4 13.4 68 20 68H48C60 68 64 44 80 44C86.6 44 92 49.4 92 56Z'].map(d=>{const o=new THREE.Mesh(new THREE.ShapeGeometry(shape(d),48),new THREE.MeshBasicMaterial());sc.add(o);return o});
+function theme(bg,a,d){R.setClearColor(bg);m[0].material.color.set(a);m[1].material.color.set(d)}
+[['#F7F5EF','#1F4D3A','#1F4D3A'],['#1F4D3A','#F7F5EF','#A7C4B2'],['#FFFFFF','#000000','#000000'],['#000000','#FFFFFF','#FFFFFF']].forEach((v,i)=>{const e=document.createElement('button');e.style.background=`linear-gradient(90deg,${v[0]} 50%,${v[1]} 50%)`;e.ariaLabel='Tema '+(i+1);e.onclick=()=>theme(...v);b.append(e)});
+theme('#F7F5EF','#1F4D3A','#1F4D3A');
+function size(){const s=Math.min(innerWidth,innerHeight-130,640);R.setPixelRatio(devicePixelRatio);R.setSize(s,s)}size();onresize=size;
+const t0=performance.now(),calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+(function f(t){const p=calm?1:Math.min((t-t0)/1400,1),o=+g.value+18*Math.pow(1-p,3);m[0].position.y=o/2;m[1].position.y=-o/2;R.render(sc,cam);requestAnimationFrame(f)})(t0);
+</script></html>

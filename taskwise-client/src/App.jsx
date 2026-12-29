@@ -1,111 +1,303 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import LoginPage from './pages/LoginPage';
-import Layout from './components/Layout';
-import StatisticsPage from './pages/StatisticsPage';
-import TasksPage from './pages/TasksPage';
-import ProfilePage from './pages/ProfilePage';
-import UserManagementPage from './pages/UserManagementPage'; 
-import JournalPage from './pages/JournalPage';
-// --- 1. Impor Halaman Baru ---
-import AnnouncementPage from './pages/AnnouncementPage';
-import { getUser } from './services/api';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from "react"
+import AsanaLayout from "./components/Layout"
+import SelaLoader from "./components/SelaLoader"
+import { getUser, logout, getProjects, getUsers, getUnreadNotificationCount } from "./services/api"
+
+// Route-level code splitting: setiap halaman berat (Recharts, TipTap, DnD, Three.js) hanya diunduh saat dibuka
+const LoginPage = lazy(() => import("./pages/LoginPage"))
+const HomePage = lazy(() => import("./pages/HomePage"))
+const TasksPage = lazy(() => import("./pages/TasksPage"))
+const InboxPage = lazy(() => import("./pages/InboxPage"))
+const StatisticsPage = lazy(() => import("./pages/StatisticsPage"))
+const ProfilePage = lazy(() => import("./pages/ProfilePage"))
+const UserManagementPage = lazy(() => import("./pages/UserManagementPage"))
+const JournalPage = lazy(() => import("./pages/JournalPage"))
+const AnnouncementPage = lazy(() => import("./pages/AnnouncementPage"))
+const GuidePage = lazy(() => import("./pages/GuidePage"))
+const ProjectModal = lazy(() => import("./components/ProjectModal"))
+
+const PageFallback = () => (
+  <div className="h-full min-h-[260px] flex items-center justify-center bg-[#F7F5EF]">
+    <SelaLoader size={64} variant="light" mode="loader" />
+  </div>
+)
 
 const getInitialPage = () => {
-  const path = window.location.pathname;
-  if (path.startsWith('/tasks')) {
-    return 'tasks';
-  }
-  if (path.startsWith('/profile')) {
-    return 'profile';
-  }
-  // <-- PERUBAHAN: Menambahkan 'userManagement' ke logika awal (opsional tapi bagus)
-  if (path.startsWith('/users')) {
-    return 'userManagement';
-  }
-  // --- 2. Tambahkan Logika Awal (Opsional, tapi bagus) ---
-  if (path.startsWith('/announcements')) {
-    return 'announcements';
-  }
-  return localStorage.getItem('activePage') || 'statistics';
-};
+  const saved = localStorage.getItem("activePage")
+  const valid = ["home", "myTasks", "allTasks", "project", "inbox", "statistics", "journal", "announcements", "guide", "userManagement", "profile"]
+  return valid.includes(saved) ? saved : "home"
+}
 
 function App() {
-  const [token, setToken] = useState(localStorage.getItem('authToken'));
-  const [activePage, setActivePage] = useState(getInitialPage());
-  
-  const [currentUser, setCurrentUser] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [userRefetchTrigger, setUserRefetchTrigger] = useState(0);
+  const [token, setToken] = useState(localStorage.getItem("authToken"))
+  const [activePage, setActivePage] = useState(getInitialPage())
+  const [selectedProjectId, setSelectedProjectId] = useState(localStorage.getItem("selectedProjectId") || "")
+  const [currentUser, setCurrentUser] = useState(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [userRefetchTrigger, setUserRefetchTrigger] = useState(0)
+
+  const [projects, setProjects] = useState([])
+  const [users, setUsers] = useState([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [globalSearch, setGlobalSearch] = useState("")
+  const [pendingTaskId, setPendingTaskId] = useState(null)
+  const [quickCreateCounter, setQuickCreateCounter] = useState(0)
+  const [workspaceRefreshTick, setWorkspaceRefreshTick] = useState(0)
+
+  const [isProjectModalOpen, setIsProjectModalOpen] = useState(false)
+  const [editingProject, setEditingProject] = useState(null)
 
   useEffect(() => {
-    localStorage.setItem('activePage', activePage);
-  }, [activePage]);
+    localStorage.setItem("activePage", activePage)
+  }, [activePage])
+
+  useEffect(() => {
+    if (selectedProjectId) localStorage.setItem("selectedProjectId", selectedProjectId)
+  }, [selectedProjectId])
+
+  const clearSession = useCallback(() => {
+    localStorage.removeItem("authToken")
+    localStorage.removeItem("activePage")
+    setToken(null)
+    setCurrentUser(null)
+    setProjects([])
+  }, [])
+
+  const handleLogout = useCallback(async () => {
+    try {
+      if (localStorage.getItem("authToken")) {
+        await logout()
+      }
+    } catch (err) {
+      console.error("Logout gagal:", err)
+    } finally {
+      clearSession()
+    }
+  }, [clearSession])
+
+  useEffect(() => {
+    const onUnauthorized = () => clearSession()
+    window.addEventListener("auth:unauthorized", onUnauthorized)
+    return () => window.removeEventListener("auth:unauthorized", onUnauthorized)
+  }, [clearSession])
 
   const fetchCurrentUser = useCallback(async () => {
-    if (token) {
-      try {
-        const response = await getUser();
-        setCurrentUser(response.data.data);
-      } catch (error) {
-        console.error("Token tidak valid, logout...", error);
-        handleLogout();
-      } finally {
-        setAuthLoading(false);
-      }
-    } else {
-      setAuthLoading(false);
+    if (!token) {
+      setAuthLoading(false)
+      return
     }
-  }, [token]);
+    try {
+      const response = await getUser()
+      setCurrentUser(response.data.data)
+    } catch {
+      clearSession()
+    } finally {
+      setAuthLoading(false)
+    }
+  }, [token, clearSession])
 
   useEffect(() => {
-    fetchCurrentUser();
-  }, [token, userRefetchTrigger, fetchCurrentUser]);
+    fetchCurrentUser()
+  }, [token, userRefetchTrigger, fetchCurrentUser])
+
+  const fetchWorkspaceMeta = useCallback(async () => {
+    if (!currentUser) return
+    try {
+      const [pRes, uRes, nRes] = await Promise.all([getProjects(), getUsers(), getUnreadNotificationCount()])
+      const projList = pRes.data.data || []
+      setProjects(projList)
+      setUsers(uRes.data.data || [])
+      setUnreadCount(nRes.data.unread_count || 0)
+      if (activePage === "project" && !projList.some((p) => String(p.id) === String(selectedProjectId))) {
+        if (projList[0]) {
+          setSelectedProjectId(String(projList[0].id))
+        } else {
+          setActivePage("home")
+        }
+      }
+    } catch (err) {
+      console.error("Gagal memuat workspace:", err)
+    }
+  }, [currentUser, activePage, selectedProjectId])
+
+  useEffect(() => {
+    fetchWorkspaceMeta()
+  }, [fetchWorkspaceMeta, workspaceRefreshTick])
+
+  // Polling ringan (< 50 byte) setiap 45 detik hanya saat tab aktif
+  useEffect(() => {
+    if (!currentUser) return
+    const timer = setInterval(async () => {
+      if (document.hidden) return
+      try {
+        const res = await getUnreadNotificationCount()
+        setUnreadCount(res.data.unread_count || 0)
+      } catch {
+        // ignore transient network errors
+      }
+    }, 45000)
+    return () => clearInterval(timer)
+  }, [currentUser])
 
   const handleLoginSuccess = (newToken) => {
-    localStorage.setItem('authToken', newToken);
-    setToken(newToken);
-    setActivePage('statistics');
-  };
+    localStorage.setItem("authToken", newToken)
+    setToken(newToken)
+    setActivePage("home")
+  }
 
-  const handleLogout = () => {
-    localStorage.removeItem('authToken');
-    localStorage.removeItem('activePage');
-    setToken(null);
-    setCurrentUser(null);
-  };
+  const handleSelectProject = (projectId) => {
+    setSelectedProjectId(String(projectId))
+    setActivePage("project")
+  }
 
-  const handleProfileUpdate = () => {
-    setUserRefetchTrigger(c => c + 1);
-  };
+  const handleQuickCreateTask = () => {
+    if (!["myTasks", "allTasks", "project"].includes(activePage)) {
+      setActivePage("myTasks")
+    }
+    setQuickCreateCounter((c) => c + 1)
+  }
+
+  const handleOpenTaskFromInbox = (taskId) => {
+    setPendingTaskId(taskId)
+    if (!["myTasks", "allTasks", "project"].includes(activePage)) {
+      setActivePage("allTasks")
+    }
+  }
 
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p>Memuat...</p>
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F5EF]">
+        <SelaLoader size={88} variant="light" mode="loader" label="Menyiapkan ruang kerja Sela..." />
       </div>
-    );
+    )
   }
 
   if (!token || !currentUser) {
-    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <LoginPage onLoginSuccess={handleLoginSuccess} />
+      </Suspense>
+    )
   }
 
+  const isTasksWorkspace = ["myTasks", "allTasks", "project"].includes(activePage)
+
   return (
-    <Layout 
-      activePage={activePage} 
-      setActivePage={setActivePage} 
+    <AsanaLayout
+      activePage={activePage}
+      setActivePage={setActivePage}
+      selectedProjectId={selectedProjectId}
+      onSelectProject={handleSelectProject}
+      projects={projects}
+      onOpenNewProject={() => {
+        setEditingProject(null)
+        setIsProjectModalOpen(true)
+      }}
+      onQuickCreateTask={handleQuickCreateTask}
+      globalSearch={globalSearch}
+      setGlobalSearch={setGlobalSearch}
+      unreadCount={unreadCount}
       onLogout={handleLogout}
       currentUser={currentUser}
     >
-      {activePage === 'statistics' && <StatisticsPage currentUser={currentUser} />}
-      {activePage === 'tasks' && <TasksPage currentUser={currentUser} />}
-      {activePage === 'profile' && <ProfilePage currentUser={currentUser} onUpdateSuccess={handleProfileUpdate} />}
-      {activePage === 'journal' && <JournalPage currentUser={currentUser} />}
-      {activePage === 'userManagement' && <UserManagementPage />}
-      {/* --- 3. Tambahkan Render Halaman Baru --- */}
-      {activePage === 'announcements' && <AnnouncementPage currentUser={currentUser} />}
-    </Layout>
-  );
+      <Suspense fallback={<PageFallback />}>
+        {activePage === "home" && (
+          <HomePage
+            currentUser={currentUser}
+            users={users}
+            projects={projects}
+            onSelectProject={handleSelectProject}
+            onOpenNewProject={() => {
+              setEditingProject(null)
+              setIsProjectModalOpen(true)
+            }}
+            onQuickCreateTask={handleQuickCreateTask}
+            onNavigate={setActivePage}
+            onRefreshProjects={() => setWorkspaceRefreshTick((t) => t + 1)}
+          />
+        )}
+
+        {isTasksWorkspace && (
+          <TasksPage
+            currentUser={currentUser}
+            workspaceMode={activePage}
+            projectId={activePage === "project" ? selectedProjectId : "all"}
+            projects={projects}
+            users={users}
+            globalSearch={globalSearch}
+            externalTaskId={pendingTaskId}
+            onClearExternalTaskId={() => setPendingTaskId(null)}
+            quickCreateCounter={quickCreateCounter}
+            onEditProject={(proj) => {
+              setEditingProject(proj)
+              setIsProjectModalOpen(true)
+            }}
+            onRefreshProjects={() => setWorkspaceRefreshTick((t) => t + 1)}
+          />
+        )}
+
+        {activePage === "inbox" && (
+          <InboxPage
+            onOpenTask={handleOpenTaskFromInbox}
+            onUnreadChanged={setUnreadCount}
+          />
+        )}
+
+        {activePage === "statistics" && (
+          <div className="p-5 sm:p-6 max-w-7xl mx-auto">
+            <StatisticsPage currentUser={currentUser} />
+          </div>
+        )}
+
+        {activePage === "profile" && (
+          <div className="p-5 sm:p-6 max-w-4xl mx-auto">
+            <ProfilePage
+              currentUser={currentUser}
+              onUpdateSuccess={() => setUserRefetchTrigger((c) => c + 1)}
+            />
+          </div>
+        )}
+
+        {activePage === "journal" && (
+          <div className="p-5 sm:p-6 max-w-7xl mx-auto">
+            <JournalPage currentUser={currentUser} />
+          </div>
+        )}
+
+        {activePage === "userManagement" && (
+          <div className="p-5 sm:p-6 max-w-7xl mx-auto">
+            <UserManagementPage currentUser={currentUser} />
+          </div>
+        )}
+
+        {activePage === "announcements" && (
+          <div className="p-5 sm:p-6 max-w-7xl mx-auto h-full">
+            <AnnouncementPage currentUser={currentUser} />
+          </div>
+        )}
+
+        {activePage === "guide" && (
+          <div className="p-5 sm:p-6 max-w-5xl mx-auto">
+            <GuidePage />
+          </div>
+        )}
+
+        {isProjectModalOpen && (
+          <ProjectModal
+            isOpen={isProjectModalOpen}
+            onClose={() => setIsProjectModalOpen(false)}
+            project={editingProject}
+            projects={projects}
+            users={users}
+            onSaved={(wasDeleted) => {
+              if (wasDeleted) setActivePage("home")
+              setWorkspaceRefreshTick((t) => t + 1)
+            }}
+          />
+        )}
+      </Suspense>
+    </AsanaLayout>
+  )
 }
 
-export default App;
+export default App

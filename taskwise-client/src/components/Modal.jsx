@@ -1,42 +1,64 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from "react"
+import gsap from "gsap"
+import { X } from "lucide-react"
 
-export default function Modal({ isOpen, onClose, title, children }) {
-  const modalRef = useRef(null);
+export default function Modal({ isOpen, onClose, title, subtitle, maxWidth = "max-w-xl", children }) {
+  const panelRef = useRef(null)
 
-  if (!isOpen) return null;
-
-  const handleBackdropClick = (event) => {
-    // Jika yang diklik adalah backdrop (bukan isi modal)
-     if (event.target.closest('[data-ignore-close]')) return;
-    if (modalRef.current && !modalRef.current.contains(event.target)) {
-      onClose();
+  useEffect(() => {
+    if (!isOpen) return
+    const handleEsc = (e) => {
+      if (e.key === "Escape") onClose()
     }
-  };
+    window.addEventListener("keydown", handleEsc)
+    return () => window.removeEventListener("keydown", handleEsc)
+  }, [isOpen, onClose])
+
+  useEffect(() => {
+    if (!isOpen || !panelRef.current) return
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        panelRef.current,
+        { y: 10, scale: 0.985, opacity: 0 },
+        { y: 0, scale: 1, opacity: 1, duration: 0.18, ease: "power2.out", clearProps: "transform,opacity" }
+      )
+    })
+    return () => ctx.revert()
+  }, [isOpen])
+
+  if (!isOpen) return null
 
   return (
     <div
-      onClick={handleBackdropClick} // Klik area luar modal (backdrop)
-      className="fixed inset-0 bg-black bg-opacity-50 z-50 flex justify-center items-center p-4"
+      onClick={onClose}
+      className="fixed inset-0 bg-[#1e1f21]/45 z-50 flex justify-center items-center p-4"
     >
       <div
-        ref={modalRef}
-        className="bg-white rounded-lg shadow-xl p-6 w-full max-w-lg relative"
-        onClick={(e) => e.stopPropagation()} // ⛔ Jangan biarkan klik di dalam modal ikut ke backdrop
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+        className={`bg-white rounded-xl border border-[#e5e2e1] shadow-[0_16px_48px_rgba(0,0,0,0.16)] w-full ${maxWidth} overflow-hidden flex flex-col max-h-[90vh]`}
       >
-        {/* Header Modal */}
-        <div className="flex justify-between items-center border-b pb-3 mb-4">
-          <h3 className="text-xl font-semibold text-gray-800">{title}</h3>
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#edeae9] bg-white flex-shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-semibold text-[#1e1f21] truncate">{title}</h3>
+            {subtitle && <p className="text-xs text-[#6d6e6f] mt-0.5 truncate">{subtitle}</p>}
+          </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-gray-500 hover:text-gray-800 text-2xl"
+            aria-label="Tutup dialog"
+            className="p-1.5 rounded-md text-[#6d6e6f] hover:text-[#1e1f21] hover:bg-[#f5f3f3] transition-colors flex-shrink-0"
           >
-            &times;
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Konten Modal */}
-        <div>{children}</div>
+        <div className="p-5 overflow-y-auto custom-scrollbar flex-1">{children}</div>
       </div>
     </div>
-  );
+  )
 }

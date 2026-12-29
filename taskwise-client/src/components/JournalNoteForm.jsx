@@ -1,5 +1,3 @@
-"use client"
-
 import { useState, useEffect, useReducer, useRef } from "react"
 import { useEditor, EditorContent } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
@@ -16,277 +14,202 @@ import {
   Redo,
   X,
   Save,
-  Sparkles,
-  Heart,
-  Feather,
-  BookOpen,
-  ChevronRight,
-  ChevronLeft,
-  AlertCircle // Impor ikon untuk error
+  AlertCircle,
 } from "lucide-react"
 
-// --- Komponen MenuBar (Tidak Berubah) ---
 const MenuBar = ({ editor }) => {
   if (!editor) return null
-
-  const menuItems = [
-    { icon: Bold, action: () => editor.chain().focus().toggleBold().run(), isActive: editor.isActive("bold"), title: "Bold" },
-    { icon: Italic, action: () => editor.chain().focus().toggleItalic().run(), isActive: editor.isActive("italic"), title: "Italic" },
-    { icon: Strikethrough, action: () => editor.chain().focus().toggleStrike().run(), isActive: editor.isActive("strike"), title: "Strikethrough" },
-    { icon: Heading1, action: () => editor.chain().focus().toggleHeading({ level: 1 }).run(), isActive: editor.isActive("heading", { level: 1 }), title: "Heading 1" },
-    { icon: Heading2, action: () => editor.chain().focus().toggleHeading({ level: 2 }).run(), isActive: editor.isActive("heading", { level: 2 }), title: "Heading 2" },
-    { icon: List, action: () => editor.chain().focus().toggleBulletList().run(), isActive: editor.isActive("bulletList"), title: "Bullet List" },
-    { icon: ListOrdered, action: () => editor.chain().focus().toggleOrderedList().run(), isActive: editor.isActive("orderedList"), title: "Numbered List" },
-    { icon: Quote, action: () => editor.chain().focus().toggleBlockquote().run(), isActive: editor.isActive("blockquote"), title: "Quote" },
-    { icon: ChevronRight, action: () => editor.chain().focus().sinkListItem("listItem").run(), isDisabled: !editor.can().sinkListItem("listItem"), title: "Indent" },
-    { icon: ChevronLeft, action: () => editor.chain().focus().liftListItem("listItem").run(), isDisabled: !editor.can().liftListItem("listItem"), title: "Outdent" },
+  const items = [
+    { icon: Bold, action: () => editor.chain().focus().toggleBold().run(), isActive: editor.isActive("bold"), title: "Tebal" },
+    { icon: Italic, action: () => editor.chain().focus().toggleItalic().run(), isActive: editor.isActive("italic"), title: "Miring" },
+    { icon: Strikethrough, action: () => editor.chain().focus().toggleStrike().run(), isActive: editor.isActive("strike"), title: "Coret" },
+    { icon: Heading1, action: () => editor.chain().focus().toggleHeading({ level: 1 }).run(), isActive: editor.isActive("heading", { level: 1 }), title: "Judul 1" },
+    { icon: Heading2, action: () => editor.chain().focus().toggleHeading({ level: 2 }).run(), isActive: editor.isActive("heading", { level: 2 }), title: "Judul 2" },
+    { icon: List, action: () => editor.chain().focus().toggleBulletList().run(), isActive: editor.isActive("bulletList"), title: "Daftar" },
+    { icon: ListOrdered, action: () => editor.chain().focus().toggleOrderedList().run(), isActive: editor.isActive("orderedList"), title: "Bernomor" },
+    { icon: Quote, action: () => editor.chain().focus().toggleBlockquote().run(), isActive: editor.isActive("blockquote"), title: "Kutipan" },
     { icon: Undo, action: () => editor.chain().focus().undo().run(), isDisabled: !editor.can().undo(), title: "Undo" },
     { icon: Redo, action: () => editor.chain().focus().redo().run(), isDisabled: !editor.can().redo(), title: "Redo" },
   ]
 
   return (
-    <div className="flex flex-wrap items-center gap-1 border-b border-blue-100 bg-blue-50/50 p-2.5">
-      {menuItems.map((item, index) => (
+    <div className="flex flex-wrap items-center gap-1 border-b border-[#edeae9] bg-[#faf9f8] p-2">
+      {items.map((item, idx) => (
         <button
-          key={index}
+          key={idx}
           type="button"
           onClick={item.action}
-          className={`p-2 rounded-lg transition-all duration-200 ${
-            item.isActive ? "bg-blue-600 text-white shadow-md" : "hover:bg-blue-100 text-gray-600 hover:text-blue-700"
-          } ${item.isDisabled ? "opacity-50 cursor-not-allowed" : ""}`}
-          title={item.title}
           disabled={item.isDisabled}
+          title={item.title}
+          aria-label={item.title}
+          className={`p-1.5 rounded-md transition-colors ${
+            item.isActive ? "bg-[#1F4D3A] text-[#F7F5EF]" : "text-[#5A6863] hover:bg-[#EFECE3] hover:text-[#202B28]"
+          } disabled:opacity-40`}
         >
-          <item.icon className="w-4 h-4" />
+          <item.icon className="w-3.5 h-3.5" />
         </button>
       ))}
     </div>
   )
 }
 
-// --- Komponen ColorPicker (Tidak Berubah) ---
-const ColorPicker = ({ selectedColor, onSelectColor }) => {
-  const colors = [
-    { name: "default", bg: "bg-white", border: "border-gray-300", ring: "ring-gray-400" },
-    { name: "red", bg: "bg-red-100", border: "border-red-300", ring: "ring-red-400" },
-    { name: "blue", bg: "bg-blue-100", border: "border-blue-300", ring: "ring-blue-400" },
-    { name: "green", bg: "bg-green-100", border: "border-green-300", ring: "ring-green-400" },
-    { name: "yellow", bg: "bg-yellow-100", border: "border-yellow-300", ring: "ring-yellow-400" },
-    { name: "purple", bg: "bg-purple-100", border: "border-purple-300", ring: "ring-purple-400" },
-  ]
-  return (
-    <div>
-      <label className="text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
-        <Sparkles className="w-4 h-4 text-blue-500" /> Warna Catatan
-      </label>
-      <div className="flex items-center gap-2">
-        {colors.map((color) => (
-          <button
-            key={color.name}
-            type="button"
-            onClick={() => onSelectColor(color.name)}
-            className={`w-7 h-7 rounded-full ${color.bg} border-2 ${color.border} ${
-              selectedColor === color.name ? `ring-2 ${color.ring} ring-offset-2 shadow-md` : "hover:scale-105"
-            } transition-all duration-200`}
-          />
-        ))}
-      </div>
-    </div>
-  )
-}
+const NOTE_COLORS = [
+  { name: "default", hex: "#ffffff", border: "#cfcbca" },
+  { name: "red", hex: "#fdecec", border: "#f5c2c2" },
+  { name: "yellow", hex: "#fef3c7", border: "#f3d58d" },
+  { name: "green", hex: "#e7f7ef", border: "#b7e4ce" },
+  { name: "blue", hex: "#eef3fc", border: "#c7d8f7" },
+  { name: "purple", hex: "#f3e8ff", border: "#d8b4fe" },
+]
 
-// --- Komponen WritingStats (Tidak Berubah) ---
-const WritingStats = ({ content, title }) => {
-  const wordCount = content ? content.replace(/<[^>]*>/g, "").trim().split(/\s+/).filter((word) => word.length > 0).length : 0
-  const charCount = content ? content.replace(/<[^>]*>/g, "").length : 0
-  return (
-    <div className="flex items-center gap-4 text-xs text-gray-500 bg-blue-50 px-3 py-2 rounded-lg border border-blue-100">
-      <div className="flex items-center gap-1"><BookOpen className="w-3 h-3" /><span>{wordCount} kata</span></div>
-      <div className="flex items-center gap-1"><Feather className="w-3 h-3" /><span>{charCount} karakter</span></div>
-      {wordCount > 50 && (<div className="flex items-center gap-1 text-blue-600"><Heart className="w-3 h-3" /><span>Bagus!</span></div>)}
-    </div>
-  )
-}
-
-// --- Komponen Utama JournalNoteForm ---
 export default function JournalNoteForm({ isOpen, onClose, onSubmit, initialNote }) {
-  const [_, forceUpdate] = useReducer((x) => x + 1, 0)
+  const [, forceUpdate] = useReducer((x) => x + 1, 0)
   const isMounted = useRef(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [title, setTitle] = useState("")
   const [selectedColor, setSelectedColor] = useState("default")
-
-  // ===== PERUBAHAN 1: Tambahkan state untuk pesan error form =====
-  const [formError, setFormError] = useState('');
+  const [formError, setFormError] = useState("")
 
   const editor = useEditor({
     extensions: [StarterKit],
     content: "",
-    editorProps: { attributes: { class: "prose prose-sm max-w-none focus:outline-none" }},
-    onTransaction: () => { if (editor && isMounted.current) forceUpdate() },
-    onSelectionUpdate: () => { if (editor && isMounted.current) forceUpdate() },
+    editorProps: { attributes: { class: "prose prose-sm max-w-none focus:outline-none p-4 min-h-[200px]" } },
+    onTransaction: () => {
+      if (editor && isMounted.current) forceUpdate()
+    },
+    onSelectionUpdate: () => {
+      if (editor && isMounted.current) forceUpdate()
+    },
   })
 
-  useEffect(() => { isMounted.current = true; return () => { isMounted.current = false } }, [])
+  useEffect(() => {
+    isMounted.current = true
+    return () => {
+      isMounted.current = false
+    }
+  }, [])
 
   useEffect(() => {
     if (!editor || !isOpen) return
     setTitle(initialNote?.title || "")
     setSelectedColor(initialNote?.color || "default")
-    const newContent = initialNote?.content || ""
-    // Hanya update content jika berbeda
-    if (editor.getHTML() !== newContent) editor.commands.setContent(newContent, false)
-    // ===== PERUBAHAN 2: Reset error saat modal dibuka =====
-    setFormError('');
+    const content = initialNote?.content || ""
+    if (editor.getHTML() !== content) editor.commands.setContent(content, false)
+    setFormError("")
   }, [isOpen, initialNote, editor])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!editor) return
-
-    // ===== PERUBAHAN 3: Reset error setiap kali submit =====
-    setFormError('');
-
     if (!title.trim()) {
-      setFormError("Judul tidak boleh kosong.");
-      return;
+      setFormError("Judul catatan wajib diisi.")
+      return
     }
-
     setIsSubmitting(true)
-
+    setFormError("")
     try {
-      // Panggil prop onSubmit yang diteruskan dari JournalPage
-      await onSubmit({
-        title: title,
-        color: selectedColor,
-        content: editor.getHTML(),
-      })
-
-      // ===== PERUBAHAN 4: Hapus timeout buatan =====
-      // await new Promise((resolve) => setTimeout(resolve, 600)); // Hapus ini
-
-      // Tutup modal HANYA jika onSubmit berhasil (tidak melempar error)
+      await onSubmit({ title: title.trim(), color: selectedColor, content: editor.getHTML() })
       onClose()
-    } catch (error) {
-      console.error("Submit error caught in form:", error);
-      // ===== PERUBAHAN 5: Tangkap dan tampilkan error dari API (dilempar oleh onSubmit) =====
-      const backendErrorMessage = error.response?.data?.message || 'Gagal menyimpan catatan. Silakan coba lagi.';
-      if (error.response?.status === 422 && error.response?.data?.errors) {
-        const validationErrors = error.response.data.errors;
-        const firstErrorKey = Object.keys(validationErrors)[0];
-        setFormError(validationErrors[firstErrorKey][0] || backendErrorMessage);
-      } else {
-        setFormError(backendErrorMessage);
-      }
-      // Jangan tutup modal jika ada error
+    } catch (err) {
+      setFormError(err.response?.data?.message || "Gagal menyimpan catatan.")
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  // Jangan render jika tidak terbuka
   if (!isOpen) return null
 
   return (
-    // Backdrop modal
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={onClose /* Biarkan backdrop menutup modal */}>
-      {/* Kontainer modal, cegah propagasi klik agar tidak menutup saat diklik di dalam */}
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl h-[80vh] flex flex-col border border-gray-200 overflow-hidden" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-[#1e1f21]/45 flex items-center justify-center p-4 z-50" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="bg-white rounded-xl border border-[#e5e2e1] shadow-2xl w-full max-w-2xl max-h-[84vh] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         <form onSubmit={handleSubmit} className="flex flex-col h-full">
-          {/* Header (Tidak Berubah) */}
-          <div className="flex items-center justify-between p-4 border-b border-gray-200 flex-shrink-0 bg-blue-50/50">
-            <div className="flex items-center gap-3"><div className="p-2 bg-blue-600 rounded-lg shadow-sm"><BookOpen className="w-5 h-5 text-white" /></div><h3 className="text-lg font-bold text-gray-800">{initialNote ? "Edit Catatan" : "Catatan Baru"}</h3></div>
-            <button type="button" onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg transition-colors text-gray-500 hover:text-gray-700"><X className="w-5 h-5" /></button>
+          <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#edeae9]">
+            <h3 className="text-[15px] font-semibold text-[#1e1f21]">
+              {initialNote ? "Edit Catatan Jurnal" : "Catatan Jurnal Baru"}
+            </h3>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup"
+              className="p-1.5 rounded-md text-[#6d6e6f] hover:bg-[#f5f3f3]"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
 
-          {/* Content */}
-          <div className="flex-1 p-4 space-y-4 overflow-y-auto min-h-0 custom-scrollbar"> {/* Tambah custom-scrollbar */}
-            {/* Title Input (Tidak Berubah) */}
-            <div>
-              <label htmlFor="note-title" className="text-sm font-medium text-gray-700 mb-2 flex items-center gap-2"><Heart className="w-4 h-4 text-blue-500" /> Judul Catatan</label>
-              <input id="note-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Apa yang ingin kamu ceritakan hari ini?" className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-sm transition-all duration-200 placeholder-gray-400" required />
-            </div>
-
-            {/* Color Picker (Tidak Berubah) */}
-            <ColorPicker selectedColor={selectedColor} onSelectColor={setSelectedColor} />
-
-            {/* Writing Stats (Tidak Berubah) */}
-            <WritingStats content={editor?.getHTML()} title={title} />
-
-            {/* ===== PERUBAHAN 6: Tampilkan pesan error jika ada ===== */}
+          <div className="flex-1 p-5 space-y-4 overflow-y-auto custom-scrollbar">
             {formError && (
-              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm flex items-center gap-2">
+              <div className="p-2.5 rounded-lg bg-[#fdecec] border border-[#f5c2c2] text-xs text-[#b42318] flex items-center gap-2">
                 <AlertCircle className="w-4 h-4" />
-                <span>{formError}</span>
+                {formError}
               </div>
             )}
 
-            {/* Editor (Tidak Berubah) */}
-            <div className="flex-1 min-h-0">
-              <label className="text-sm font-medium text-gray-700 mb-2 flex items-center gap-2"><Feather className="w-4 h-4 text-blue-500" /> Isi Catatan</label>
-              <div className="border border-gray-300 rounded-lg overflow-hidden h-full flex flex-col bg-white shadow-inner">
-                <MenuBar editor={editor} />
-                <div className="flex-1 overflow-y-auto custom-scrollbar"> {/* Tambah custom-scrollbar */}
-                  <EditorContent editor={editor} />
-                </div>
+            <div>
+              <label htmlFor="j-title" className="block text-xs font-medium text-[#1e1f21] mb-1">
+                Judul Catatan
+              </label>
+              <input
+                id="j-title"
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Ringkasan aktivitas atau refleksi hari ini..."
+                required
+                className="w-full px-3 py-2 border border-[#cfcbca] rounded-lg text-[13px] text-[#1e1f21] focus:outline-none focus:border-[#1e1f21]"
+              />
+            </div>
+
+            <div>
+              <span className="block text-xs font-medium text-[#1e1f21] mb-1.5">Warna Kartu</span>
+              <div className="flex items-center gap-2">
+                {NOTE_COLORS.map((c) => (
+                  <button
+                    key={c.name}
+                    type="button"
+                    onClick={() => setSelectedColor(c.name)}
+                    aria-label={`Warna ${c.name}`}
+                    style={{ backgroundColor: c.hex, borderColor: c.border }}
+                    className={`w-6 h-6 rounded-full border ${
+                      selectedColor === c.name ? "ring-2 ring-offset-2 ring-[#1e1f21]" : ""
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="border border-[#cfcbca] rounded-lg overflow-hidden bg-white">
+              <MenuBar editor={editor} />
+              <div className="max-h-[260px] overflow-y-auto custom-scrollbar">
+                <EditorContent editor={editor} />
               </div>
             </div>
           </div>
 
-          {/* Footer (Tidak Berubah) */}
-          <div className="flex items-center justify-between p-4 border-t border-gray-200 bg-gray-50 flex-shrink-0">
-            <div className="text-xs text-gray-500 italic">"Setiap kata yang kamu tulis adalah langkah menuju diri yang lebih baik"</div>
-            <div className="flex items-center gap-3">
-              <button type="button" onClick={onClose} className="px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors">Batal</button>
-              <button type="submit" disabled={isSubmitting} className={`px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 flex items-center gap-2 transition-all duration-200 shadow-sm disabled:opacity-70 disabled:cursor-not-allowed ${isSubmitting ? "animate-pulse" : ""}`}>
-                {isSubmitting ? (<><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Menyimpan...</>) : (<><Save className="w-4 h-4" /> Simpan</>)}
-              </button>
-            </div>
+          <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-[#edeae9] bg-[#faf9f8]">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-lg border border-[#cfcbca] bg-white hover:bg-[#f5f3f3] text-[#1e1f21] text-xs font-medium"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="px-4 py-2 rounded-lg bg-[#1F4D3A] hover:bg-[#173B2C] text-[#F7F5EF] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" />
+              {isSubmitting ? "Menyimpan..." : "Simpan Catatan"}
+            </button>
           </div>
         </form>
       </div>
-
-      {/* Style CSS Tiptap (Tidak Berubah) */}
-      <style>{`
-        /* ... (Style CSS Tiptap yang sudah ada sebelumnya) ... */
-        .ProseMirror { white-space: pre-wrap; min-height: 180px; padding: 1rem; color: #374151; line-height: 1.6; font-size: 14px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
-        .ProseMirror:focus { outline: none; }
-        .ProseMirror::before { content: "Mulai menulis ceritamu di sini..."; color: #9ca3af; font-style: italic; pointer-events: none; position: absolute; opacity: 0; transition: opacity 0.3s ease; }
-        .ProseMirror:empty::before { opacity: 1; }
-        .ProseMirror h1 { font-size: 1.5rem; font-weight: 700; margin: 1.25rem 0 0.75rem 0; color: #1f2937; border-bottom: 2px solid #e5e7eb; padding-bottom: 0.5rem; }
-        .ProseMirror h2 { font-size: 1.25rem; font-weight: 600; margin: 1rem 0 0.5rem 0; color: #374151; }
-        .ProseMirror ul, .ProseMirror ol { padding-left: 1.25rem; margin: 0.5rem 0; }
-        .ProseMirror li { margin: 0.25rem 0; }
-        .ProseMirror li > p { margin: 0; }
-        .ProseMirror blockquote { border-left: 4px solid #3b82f6; background: #eff6ff; padding: 0.75rem 1rem; margin: 0.75rem 0; font-style: italic; color: #6b7280; border-radius: 0 0.375rem 0.375rem 0; }
-        .ProseMirror hr { border: none; height: 1px; background: #e5e7eb; margin: 1.5rem 0; }
-        .ProseMirror strong { font-weight: 600; color: #1f2937; }
-        .ProseMirror em { font-style: italic; color: #3b82f6; }
-        .ProseMirror s { text-decoration: line-through; opacity: 0.7; }
-        .ProseMirror p { margin: 0.5rem 0; }
-
-        /* Custom Scrollbar Styles */
-        .custom-scrollbar::-webkit-scrollbar {
-            width: 8px; /* Lebar scrollbar */
-        }
-        .custom-scrollbar::-webkit-scrollbar-track {
-            background: #f1f5f9; /* Warna track (latar belakang) */
-            border-radius: 10px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-            background: #94a3b8; /* Warna thumb (bagian yang digeser) */
-            border-radius: 10px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-            background: #64748b; /* Warna thumb saat hover */
-        }
-        /* Untuk Firefox */
-        .custom-scrollbar {
-            scrollbar-width: thin;
-            scrollbar-color: #94a3b8 #f1f5f9;
-        }
-      `}</style>
     </div>
   )
 }
-

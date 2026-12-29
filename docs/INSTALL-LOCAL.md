@@ -5,7 +5,10 @@ Panduan ini menjelaskan cara menyiapkan dan menjalankan **Sela** di laptop/kompu
 ## 1. Prasyarat Sistem
 
 Pastikan perangkat Anda sudah terpasang:
-- **PHP >= 8.2** dengan ekstensi standar Laravel (`pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `tokenizer`, `xml`, `ctype`, `json`)
+- **PHP >= 8.2** dengan ekstensi:
+  - Wajib: `pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `gd`, `tokenizer`, `xml`, `ctype`, `json`
+  - Direkomendasikan: `zip` (untuk fitur Backup Penuh `.ZIP` beserta media unggahan oleh Admin)
+  > **Catatan Keamanan Upload:** Ekstensi `gd` dan `fileinfo` digunakan oleh `SecureUploadService` untuk memvalidasi MIME asli serta melakukan *re-encoding* gambar agar bebas dari skrip berbahaya/EXIF/polyglot.
 - **Composer >= 2.x**
 - **Node.js >= 20.x** dan **NPM >= 10.x**
 - **MySQL 8.0+** (misalnya via WAMP, XAMPP, Laragon, atau MariaDB 10.6+)
@@ -14,8 +17,8 @@ Pastikan perangkat Anda sudah terpasang:
 ## 2. Clone Repository & Install Dependensi
 
 ```bash
-git clone https://github.com/dewanggasz/Gotugas-Management.git
-cd Gotugas-Management
+git clone https://github.com/dewanggasz/Sela-Task-Management-System.git
+cd Sela-Task-Management-System
 ```
 
 ### Install Backend (Laravel)
@@ -46,7 +49,7 @@ Salin `.env.example` menjadi `.env`:
 ```bash
 cp .env.example .env
 ```
-Sesuaikan pengaturan database dan URL di `.env`:
+Sesuaikan pengaturan database, URL, dan (opsional) gateway Asisten AI MoM di `.env`:
 ```env
 APP_NAME=Sela
 APP_ENV=local
@@ -61,6 +64,13 @@ DB_DATABASE=taskwise_api
 DB_USERNAME=root
 DB_PASSWORD=
 DB_ENGINE=InnoDB
+
+# Opsional: Gateway OpenAI-compatible untuk Asisten AI Penyusun MoM
+# Jika tidak diaktifkan, tombol "Format Otomatis" offline tetap berjalan normal.
+AI_ROUTER_BASE_URL=http://127.0.0.1:20128/v1
+AI_ROUTER_API_KEY=
+AI_ROUTER_MODEL=auto
+AI_ROUTER_TIMEOUT=60
 ```
 
 Buat application key Laravel:
@@ -77,6 +87,7 @@ Pastikan isinya mengarah ke backend lokal:
 ```env
 VITE_API_BASE_URL=http://127.0.0.1:8000/api
 ```
+*(Vite dev server sudah dilengkapi proxy `/storage` ke `http://127.0.0.1:8000` di `vite.config.js` agar tampilan gambar Kop A4, Evidence, dan ekspor PDF A4 langsung berjalan same-origin tanpa kendala CORS.)*
 
 ## 5. Migrasi Database, Seeder Akun, & Storage Link
 
@@ -101,7 +112,7 @@ Pengguna dapat masuk menggunakan **username** maupun **email**:
 | Atiqa Iffatin Faliha | HRD | `semi_admin` | `atiqa` | `atiqa@natapraja.com` | `atiqa@2026` |
 | Prayuda Violita Nurhaliza | Admin HR | `semi_admin` | `prayuda` | `prayuda@natapraja.com` | `prayuda@2026` |
 
-*(Pola akun karyawan lainnya mengikuti format `username@natapraja.com` dan password `username@2026`. Daftar lengkap tersedia di `database/seeders/DemoDataSeeder.php`.)*
+*(Pola akun karyawan lainnya mengikuti format `username@natapraja.com` dan password `username@2026`. Daftar lengkap tersedia di `database/seeders/DemoDataSeeder.php`. Admin dapat mereset password pengguna lain atau mengatur 21 izin akses granular langsung dari menu **Tim & Pengguna**.)*
 
 ## 6. Menjalankan Aplikasi di Lokal
 
@@ -131,5 +142,6 @@ php artisan tasks:send-reminders
 
 - **Error `SQLSTATE[42000]: 1071 Specified key was too long`:** Pastikan `DB_ENGINE=InnoDB` di `.env` dan drop/recreate database sebelum menjalankan `php artisan migrate`.
 - **Error `419` / CORS saat login:** Pastikan `FRONTEND_URL=http://localhost:5173` di `.env` backend dan `VITE_API_BASE_URL=http://127.0.0.1:8000/api` di `taskwise-client/.env`, lalu jalankan `php artisan config:clear`.
-- **Lampiran atau foto profil tidak tampil:** Pastikan `php artisan storage:link` sudah dijalankan dan `APP_URL` sesuai alamat backend.
+- **Gambar Evidence, Kop A4, atau foto profil tidak tampil:** Pastikan `php artisan storage:link` sudah dijalankan, `APP_URL=http://127.0.0.1:8000`, dan ekstensi PHP `gd` & `fileinfo` aktif di `php.ini`.
+- **Backup `.ZIP` tidak muncul:** Aktifkan ekstensi `extension=zip` di `php.ini` (backup `.SQL` tetap berfungsi meski tanpa ekstensi `zip`).
 - **Error `php` atau `composer` tidak dikenal di Windows:** Tambahkan folder PHP (misalnya `C:\wamp64\bin\php\php8.3.x`) ke Environment Variables `PATH`.

@@ -16,11 +16,11 @@
 
 ---
 
-# Sela: Workspace Manajemen Tugas & KPI Tim
+# Sela: Workspace Manajemen Tugas, Tools Korporat & KPI Tim
 
-**Sela** adalah aplikasi manajemen proyek, kolaborasi tugas, dan analitik KPI korporat berbasis web yang menggabungkan pengalaman kerja ala **Asana & Trello** dengan sistem penilaian kinerja yang adil dan transparan.
+**Sela** adalah platform manajemen proyek, kolaborasi tugas, utilitas kerja korporat, dan analitik KPI berbasis web yang menggabungkan pengalaman kerja ala **Asana & Trello** dengan kontrol hak akses granular, audit keamanan, dan sistem penilaian kinerja yang adil.
 
-Dirancang untuk pemakaian tim lintas divisi (Executive, Management, IT, HR, Accounting, Creative, GA, QA, hingga Operasional) dengan identitas visual yang tenang (Forest Green, Sage Green, Warm Cream) agar nyaman dibuka sepanjang hari kerja.
+Dirancang untuk pemakaian tim lintas divisi (Executive, Management, IT, HR, Accounting, Creative, GA, QA, hingga Operasional) dengan identitas visual tenang (Forest Green, Sage Green, Warm Cream) beserta 6 pilihan tema warna personal.
 
 ## Fitur Utama
 
@@ -28,7 +28,7 @@ Dirancang untuk pemakaian tim lintas divisi (Executive, Management, IT, HR, Acco
 - **Beranda Personal:** Sapaan harian, 4 kartu ringkasan (`Jatuh Tempo 7 Hari`, `Terlambat`, `Menunggu Persetujuan`, `Selesai Minggu Ini`), tab tugas prioritas (`Mendatang`, `Terlambat`, `Selesai`), daftar **Menunggu Persetujuan Saya**, serta pintasan **Proyek Favorit**.
 - **Proyek & Kolom Kanban Kustom:** Pisahkan pekerjaan per proyek/divisi dengan kolom tahapan yang bisa diatur sendiri dan digeser urutannya langsung di papan.
 - **Template Proyek & Duplikasi:** Simpan proyek sebagai template, duplikat proyek/tugas (beserta subtask-nya), atau gunakan **4 Template Siap Pakai** (Onboarding HR, Pengadaan GA, Produksi Creative, Tutup Buku Accounting).
-- **Custom Fields per Proyek & Milestone:** Tambahkan kolom data khusus (Teks, Angka, Dropdown, Tanggal) sesuai kebutuhan divisi, serta penanda **Milestone** (ikon berlian) di Timeline dan kartu.
+- **Custom Fields per Proyek & Milestone:** Tambahkan kolom data khusus (Teks, Angka, Pilihan, Tanggal) sesuai kebutuhan divisi, serta penanda **Milestone** (ikon berlian) di Timeline dan kartu.
 
 ### 2. Empat Tampilan Kerja & Kontrol Eksekusi Enterprise
 - **Daftar (*List View*) + Bulk Actions:** Kelompokkan tugas per bagian, tambah tugas cepat secara inline, dan centang beberapa tugas sekaligus untuk mengubah PIC, pindah proyek, prioritas, arsip, atau hapus massal.
@@ -41,32 +41,54 @@ Dirancang untuk pemakaian tim lintas divisi (Executive, Management, IT, HR, Acco
 - **Dependensi Tugas (*Blocked By*) & Optimistic Locking (`409`):** Cegah penyelesaian tugas selama tugas prasyarat belum selesai (dengan deteksi dependensi melingkar) dan cegah timpaan editan bersamaan antar pengguna.
 - **Tugas Berulang (*Recurring Tasks*):** Pengulangan Harian, Mingguan, atau Bulanan yang otomatis membuat jadwal berikutnya saat tugas ditandai selesai.
 
-### 3. Pelaporan, KPI Korporat yang Adil, & Ekspor Data
+### 3. Tools & Utilitas Fokus Korporat
+- **Task Timer:** Mode Timebox, Pomodoro, & Stopwatch dengan mode layar penuh, alarm lembut, pencatatan durasi langsung ke aktivitas tugas Sela, dan tahan refresh.
+- **Whiteboard Tim:** Papan sketsa interaktif dengan alat pena, bentuk diagram, teks, Sticky Notes, pintasan keyboard (`Ctrl+Z`, `Ctrl+Y`, `Ctrl+S`, tombol angka/huruf cepat), penyimpanan ke database, auto-save draft, dan ekspor PNG.
+- **Matriks Prioritas (Eisenhower):** 4 kuadran prioritas otomatis terhubung langsung ke tugas aktif pengguna.
+- **MoM Standar A4 (*Minutes of Meeting*):**
+  - Manajemen **Kop Surat / Header / Footer ukuran A4** (Full-Page A4 atau Header & Footer terpisah) dengan pengaturan margin aman.
+  - **6 Pilihan Font Korporat** (*Manrope*, *Plus Jakarta Sans*, *Inter*, *Roboto*, *Merriweather*, *Georgia*) dan **Tema Tabel + Custom RGB**.
+  - **Asisten AI Penyusun MoM** (mengubah catatan mentah/transkrip menjadi tabel topik & tindak lanjut rapi) + **Format Otomatis** offline.
+  - **Konversi Tindak Lanjut (Action Items) -> Tugas Sela** dalam 1 klik.
+  - **Dokumentasi Rapat (Evidence)** dengan slider pengatur ukuran (`35%-100%`), tombol ganti gambar, serta centang opsional keterangan kecil di bawah setiap gambar.
+  - **Unduh PDF A4 Langsung (Multi-Halaman)** tanpa popup print browser dan bebas halaman akhir kosong, plus auto-save draft anti-hilang saat refresh.
+- **Acak Giliran Rapat:** Pengacak urutan standup dari daftar anggota tim disertai timer bicara per peserta.
+- **Latihan Mengetik (*Typing Exercise*):** Latihan kecepatan mengetik korporat (Indonesia, Inggris, Angka) dengan skor WPM, akurasi, dan rekor pribadi.
+
+### 4. Pelaporan, KPI Korporat, & Ekspor Data
 - **Mesin KPI Korporat:** Menilai kinerja berdasarkan **Bobot Tugas (Poin)**, ketepatan waktu bertingkat (`submitted_at` / `completed_at`), faktor revisi, dan tetap menyimpan histori tugas yang diarsipkan. Tugas aktif yang masih *on-track* tidak memotong skor KPI.
 - **Ekspor Laporan:** Unduh **Daftar Tugas** maupun **Rekap KPI Bulanan** dalam format **CSV (siap buka di Microsoft Excel)** serta fitur **Cetak / Simpan PDF** siap rapat.
-- **Kotak Masuk (*Inbox*) & Pengingat Otomatis:** Notifikasi real-time untuk penugasan, review, revisi, `@mention`, serta scheduler otomatis pengingat H-1 dan keterlambatan (`php artisan tasks:send-reminders`).
-- **Fitur Pendukung Tim:** Login dengan **username atau email**, **Jurnal Harian & Mood Tracker**, **Pengumuman & Kalender Tim**, **Arsip & Sampah (Soft Delete / Restore)**, serta halaman **Panduan Penggunaan** bawaan aplikasi.
+- **Kotak Masuk (*Inbox*) & Pengingat Otomatis:** Notifikasi real-time untuk penugasan, review, revisi, `@mention`, keluhan, serta scheduler otomatis pengingat H-1 dan keterlambatan (`php artisan tasks:send-reminders`).
+
+### 5. Tata Kelola Admin, Keamanan, Keluhan, & Personalisasi Pengguna
+- **Matriks Hak Akses Granular (21 Checkbox Permission):** Admin dapat mengatur izin per pengguna secara mendetail dalam 6 kategori (Tugas & Proyek, Analitik KPI, Pengumuman & Keluhan, Tools & AI, Manajemen Pengguna, serta Log & Backup) lengkap dengan preset role.
+- **Reset Password Pengguna oleh Admin:** Admin dapat mereset atau mengganti password akun lain, membuat password acak 1 klik, serta mencabut seluruh sesi login aktif pengguna tersebut.
+- **Log Aktivitas Lengkap & Error Log Server (Khusus Admin):** Mencatat seluruh aktivitas mutasi data, autentikasi (login berhasil/gagal, logout), penolakan keamanan upload, dan exception server, dilengkapi pencarian cepat, filter kategori/level/pengguna/tanggal, pembaca `laravel.log` hemat RAM, dan pembersih log lama (`> 30 hari`).
+- **Backup Database & Media (Khusus Admin):** Pembuatan cadangan `.SQL` (streaming PDO per chunk) maupun `.ZIP` penuh (Database + Media) ke direktori privat server dengan tombol unduh & hapus aman.
+- **Pengajuan Keluhan Pengguna -> Admin:** Sistem tiket keluhan (`KLH-YYYYMM-XXXX`) lengkap dengan kategori, tingkat urgensi, lampiran screenshot, notifikasi otomatis ke Admin, serta tanggapan resmi & pelacakan status.
+- **Keamanan Upload 6 Lapis (`SecureUploadService`):** Validasi MIME asli (`finfo`), batas dimensi (`getimagesize`), re-encoding gambar via PHP GD (menghapus EXIF/polyglot/PHP shell), pemblokiran ekstensi ganda & skrip, proteksi `.htaccess` storage publik, dan rate-limiting (`throttle:uploads`).
+- **Pengaturan Ruang Kerja & 6 Tema Warna:** Setiap pengguna dapat memilih tema tampilan (*Sela Forest*, *Ocean Executive*, *Slate Charcoal*, *Terracotta Warm*, *Plum Studio*, *Teal Calm*), halaman awal, kepadatan baris, ukuran teks, mode hemat animasi, suara timer, serta melihat hak akses akun secara transparan.
+- **16 Pilihan Avatar Ilustrasi Lucu:** Pengguna dapat memasang salah satu dari 16 karakter ilustrasi bawaan Sela di halaman Profil (100% lokal/offline) atau mengunggah foto sendiri.
 
 ## Optimasi Performa
-- **Code Splitting (`React.lazy` + Vite `manualChunks`):** Bundle awal halaman Beranda hanya sekitar `~95 KB` gzip (turun ~78% dari bundle tunggal). Library berat (`Three.js`, `Recharts`, `TipTap`, `@dnd-kit`) hanya dimuat saat halamannya dibuka.
-- **Zero N+1 Policy Queries:** Cache peran proyek per request di `TaskPolicy` agar papan dengan ratusan kartu tidak memicu query berulang.
-- **MySQL Composite Indexes:** Index gabungan pada tabel `tasks` dan `app_notifications`.
-- **Silent Background Sync:** Polling notifikasi ringan (`/v1/notifications/unread-count`) dan sinkronisasi latar belakang papan tanpa flicker loading.
+- **Code Splitting (`React.lazy` + Vite `manualChunks`):** Seluruh halaman dan pustaka berat (`Three.js`, `Recharts`, `TipTap`, `@dnd-kit`, `jsPDF` + `html-to-image`) dimuat secara *lazy* hanya saat dibutuhkan.
+- **Zero N+1 & MySQL Composite Indexes:** Cache peran proyek per request di `TaskPolicy` dan composite index pada `tasks`, `app_notifications`, `system_logs`, dan `complaints`.
+- **Silent Background Sync & Debounced Search:** Polling ringan (`/v1/notifications/unread-count`), pencarian debounced `350ms`, dan tail log server hemat memori (`96 KB`).
 
 ## Dokumentasi Lengkap
 
 | Dokumen | Isi Panduan |
 |---|---|
-| [Panduan Instalasi Lokal](docs/INSTALL-LOCAL.md) | Cara install dan menjalankan Sela di laptop (Windows WAMP/XAMPP/Laragon, macOS, Linux) |
-| [Panduan Deploy ke Server](docs/DEPLOY-SERVER.md) | Cara publish ke server produksi (Nginx/Apache, `.env` produksi, build React, cron scheduler, & update) |
-| [Panduan Alur Kerja & Formula KPI](docs/KPI-AND-WORKFLOW.md) | Penjelasan rumus KPI Korporat, matriks hak akses peran, alur review, dan daftar endpoint API utama |
+| [Panduan Instalasi Lokal](docs/INSTALL-LOCAL.md) | Cara install dan menjalankan Sela di laptop (Windows WAMP/XAMPP/Laragon, macOS, Linux) termasuk ekstensi GD/Zip dan konfigurasi opsional Asisten AI |
+| [Panduan Deploy ke Server](docs/DEPLOY-SERVER.md) | Cara publish ke server produksi (Nginx/Apache, `.env` produksi, keamanan storage, build React, cron scheduler, backup, & update) |
+| [Panduan Alur Kerja, Hak Akses & Formula KPI](docs/KPI-AND-WORKFLOW.md) | Penjelasan 21 hak akses granular, rumus KPI Korporat, alur review, keamanan upload, dan daftar endpoint API lengkap |
 
 ## Ringkasan Quick Start (Lokal)
 
 ```bash
 # 1. Clone repository
-git clone https://github.com/dewanggasz/Gotugas-Management.git
-cd Gotugas-Management
+git clone https://github.com/dewanggasz/Sela-Task-Management-System.git
+cd Sela-Task-Management-System
 
 # 2. Setup Backend (Laravel)
 composer install
@@ -94,28 +116,37 @@ Buka `http://localhost:5173` di browser dan login menggunakan akun dari seeder (
 ## Struktur Direktori Utama
 
 ```text
-Gotugas-Management/
+Sela-Task-Management-System/
 ├── app/
 │   ├── Console/Commands/        # Scheduler pengingat tenggat otomatis
-│   ├── Http/Controllers/Api/V1/ # REST API (Home, Tasks, Projects, KPI, Export, dll.)
-│   ├── Models/                  # Eloquent Models & relasi
-│   ├── Observers/               # Audit trail & auto-update progress
-│   ├── Policies/                # Otorisasi peran & kunci jadwal/bobot
-│   └── Services/                # TaskProgressService
+│   ├── Http/
+│   │   ├── Controllers/Api/V1/  # REST API (Home, Tasks, Projects, KPI, Tools, Complaints, AdminSystem, dll.)
+│   │   └── Middleware/          # AuditActivityMiddleware (pencatatan log aktivitas otomatis)
+│   ├── Models/                  # User, Task, Project, MeetingNote, MomLetterhead, SystemLog, Complaint, dll.
+│   ├── Observers/               # Audit trail tugas & auto-update progress
+│   ├── Policies/                # Otorisasi granular & kunci jadwal/bobot
+│   ├── Services/                # TaskProgressService, SecureUploadService, SystemLogService, DatabaseBackupService
+│   └── Support/                 # Permissions (katalog 21 hak akses & preferensi default)
 ├── database/
 │   ├── migrations/              # Skema lengkap + composite indexes
 │   └── seeders/                 # DemoDataSeeder (17 akun tim + 6 label bersih)
 ├── docs/                        # Panduan Lokal, Server, dan KPI/Workflow
 ├── routes/                      # api.php & console.php (hourly reminders)
+├── storage/app/
+│   ├── private/backups/         # Penyimpanan privat arsip Backup (.SQL / .ZIP)
+│   └── public/.htaccess         # Proteksi anti-eksekusi PHP pada folder media unggahan
 └── taskwise-client/             # Frontend SPA React 19 + Vite 7 + Tailwind 4
-    ├── public/brand/            # Aset resmi logo Sela (SVG)
+    ├── public/
+    │   ├── avatars/             # 16 aset SVG avatar ilustrasi lucu Sela
+    │   └── brand/               # Aset resmi logo Sela (SVG)
     └── src/
-        ├── components/          # Layout, TaskDrawer, TaskForm, Timeline, ProjectModal, dll.
-        ├── pages/               # Home, Tasks, Inbox, Statistics, Journal, Guide, dll.
-        └── services/api.js      # Axios client + 401 interceptor
+        ├── components/          # Layout, TaskDrawer, TaskForm, Timeline, ProjectModal, tools/*
+        ├── pages/               # Home, Tasks, Inbox, Tools, Statistics, Complaints, AdminControl, Settings, Profile, Guide
+        ├── services/api.js      # Axios client + resolveMediaUrl + 401 interceptor
+        └── utils/               # exportMomPdf.js & userPreferences.js
 ```
 
 ## Tech Stack
 
-- **Backend:** PHP 8.2+, Laravel 12, Laravel Sanctum (Bearer Token Auth), MySQL 8 (InnoDB)
-- **Frontend:** React 19, Vite 7, Tailwind CSS 4, Lucide Icons, `@dnd-kit`, Recharts, TipTap, GSAP, Three.js (lazy-loaded pada hero Login)
+- **Backend:** PHP 8.2+ (`gd`, `fileinfo`, `zip`, `pdo_mysql`), Laravel 12, Laravel Sanctum (Bearer Token Auth), MySQL 8 (InnoDB)
+- **Frontend:** React 19, Vite 7, Tailwind CSS 4, Lucide Icons, `@dnd-kit`, Recharts, TipTap, GSAP, Three.js (lazy), `jsPDF` + `html-to-image` (lazy)

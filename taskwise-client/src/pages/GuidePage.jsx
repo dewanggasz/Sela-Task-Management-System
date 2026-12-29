@@ -11,6 +11,10 @@ import {
   BookOpen,
   ShieldCheck,
   Archive,
+  Wrench,
+  SlidersHorizontal,
+  MessageSquareWarning,
+  DatabaseBackup,
   ChevronDown,
   ChevronRight,
 } from "lucide-react"
@@ -29,7 +33,7 @@ const GUIDE_SECTIONS = [
       },
       {
         heading: "Navigasi Sidebar Kiri",
-        body: "Gunakan tombol '+ Buat Tugas' di sidebar Forest Green kiri atas untuk membuat tugas dari halaman mana pun. Menu 'Tugas Saya' menampilkan tugas di mana Anda adalah PIC, sedangkan 'Semua Tugas' menampilkan seluruh tugas lintas proyek sesuai hak akses Anda.",
+        body: "Gunakan tombol '+ Buat Tugas' di sidebar kiri atas untuk membuat tugas dari halaman mana pun. Menu 'Tugas Saya' menampilkan tugas di mana Anda adalah PIC, sedangkan 'Semua Tugas' menampilkan seluruh tugas lintas proyek sesuai hak akses Anda.",
       },
       {
         heading: "Pencarian Global di Topbar",
@@ -121,7 +125,7 @@ const GUIDE_SECTIONS = [
     category: "Kolaborasi",
     title: "Kotak Masuk (Inbox) & Mention (@) di Komentar",
     icon: Inbox,
-    summary: "Tetap sinkron dengan penugasan baru, komentar rekan, dan mention.",
+    summary: "Tetap sinkron dengan penugasan baru, komentar rekan, keluhan, dan mention.",
     steps: [
       {
         heading: "Menyebut Rekan dengan @mention",
@@ -129,7 +133,70 @@ const GUIDE_SECTIONS = [
       },
       {
         heading: "Mengelola Kotak Masuk & Pengingat Otomatis",
-        body: "Buka menu 'Kotak Masuk' di sidebar untuk memantau penugasan baru, pengajuan review, permintaan revisi, mention, serta pengingat otomatis H-1 (24 jam sebelum tenggat) dan notifikasi keterlambatan. Klik notifikasi untuk langsung membuka panel tugas terkait.",
+        body: "Buka menu 'Kotak Masuk' di sidebar untuk memantau penugasan baru, pengajuan review, permintaan revisi, tanggapan keluhan, mention, serta pengingat otomatis H-1 (24 jam sebelum tenggat) dan notifikasi keterlambatan. Klik notifikasi untuk langsung membuka panel tugas terkait.",
+      },
+    ],
+  },
+  {
+    id: "tools-mom-suite",
+    category: "Tools & MoM",
+    title: "Tools Fokus, Whiteboard Pintasan, & MoM Standar A4",
+    icon: Wrench,
+    summary: "Gunakan Task Timer, Whiteboard kolaboratif, MoM A4 ber-Kop dengan Asisten AI, Acak Giliran, dan Latihan Mengetik.",
+    steps: [
+      {
+        heading: "Task Timer & Matriks Prioritas Eisenhower",
+        body: "Gunakan Task Timer (Timebox, Pomodoro, Stopwatch) dengan mode layar penuh dan alarm lembut; durasi fokus yang selesai bisa dicatat langsung ke riwayat aktivitas tugas Sela. Tab Matriks Prioritas mengelompokkan tugas aktif Anda secara otomatis ke 4 kuadran Eisenhower.",
+      },
+      {
+        heading: "Whiteboard dengan Pintasan Keyboard & Auto-Save",
+        body: "Gambar diagram alur, garis, panah, teks, dan Sticky Notes bersama tim. Gunakan pintasan Ctrl+Z (Undo), Ctrl+Y (Redo), Ctrl+S (Simpan), serta tombol cepat alat. Draft papan otomatis tersimpan di browser agar tidak hilang saat ter-refresh, dan hasil akhir dapat diunduh sebagai PNG.",
+      },
+      {
+        heading: "MoM (A4): Kop Perusahaan, 6 Pilihan Font, Tema RGB, & Asisten AI",
+        body: "Susun Minutes of Meeting standar A4 (210 x 297 mm) lengkap dengan Kop A4 Full-Page atau Header/Footer terpisah, 6 pilihan jenis huruf (Manrope, Plus Jakarta Sans, Inter, Roboto, Merriweather, Georgia), serta warna tabel preset atau Custom RGB. Tempel catatan kasar ke panel Asisten AI (atau klik Format Otomatis) untuk merapikannya otomatis menjadi tabel topik dan Tindak Lanjut.",
+      },
+      {
+        heading: "Tindak Lanjut (Action Items) -> Tugas Sela & Dokumentasi Evidence",
+        body: "Setiap rencana aksi pada bagian 3. Tindak Lanjut bisa dikonversi menjadi Tugas resmi di Sela hanya dalam 1 klik (lengkap dengan PIC dan target tanggal). Pada bagian 4. Evidence, unggah foto/tangkapan layar rapat, atur apakah ingin menampilkan keterangan kecil di bawah tiap gambar, sesuaikan skala gambar di Preview A4 (35% sampai 100%), lalu klik 'Unduh PDF A4' untuk langsung mengunduh file PDF multi-halaman tanpa popup print.",
+      },
+      {
+        heading: "Acak Giliran Rapat & Latihan Mengetik Korporat",
+        body: "Gunakan Acak Giliran untuk memilih urutan pembicara standup harian dari anggota tim lengkap dengan timer bicara, serta Latihan Mengetik untuk mengasah kecepatan (WPM) dan akurasi mengetik dalam bahasa Indonesia, Inggris, maupun angka.",
+      },
+    ],
+  },
+  {
+    id: "complaints-support",
+    category: "Kolaborasi",
+    title: "Pengajuan Keluhan & Masukan ke Admin",
+    icon: MessageSquareWarning,
+    summary: "Laporkan kendala teknis, akses akun, atau saran perbaikan langsung kepada Administrator.",
+    steps: [
+      {
+        heading: "Membuat Tiket Keluhan Baru",
+        body: "Buka menu 'Pengajuan Keluhan' di sidebar lalu klik '+ Ajukan Keluhan Baru'. Isi Judul, Kategori, Tingkat Urgensi, Kronologi, dan lampirkan screenshot jika diperlukan. Sistem menerbitkan kode tiket unik (KLH-YYYYMM-XXXX) dan langsung mengirim notifikasi ke Admin.",
+      },
+      {
+        heading: "Melacak Status & Tanggapan Resmi Admin",
+        body: "Anda dapat memantau perubahan status tiket (Menunggu, Diproses, Selesai, atau Ditolak) dan membaca tanggapan resmi Admin di halaman yang sama. Saat Admin memberikan tanggapan, notifikasi juga otomatis masuk ke Kotak Masuk Anda.",
+      },
+    ],
+  },
+  {
+    id: "settings-profile-theme",
+    category: "Pengaturan & Admin",
+    title: "Pengaturan Ruang Kerja, 6 Tema Warna, & 16 Avatar Lucu",
+    icon: SlidersHorizontal,
+    summary: "Personalisasi tampilan Sela agar paling nyaman di mata dan pilih karakter avatar profil Anda.",
+    steps: [
+      {
+        heading: "Memilih Tema Tampilan & Preferensi Kerja",
+        body: "Buka menu 'Pengaturan' di sidebar atau dropdown akun pojok kanan atas. Pilih salah satu dari 6 tema warna (Sela Forest, Ocean Executive, Slate Charcoal, Terracotta Warm, Plum Studio, atau Teal Calm) dengan pratinjau langsung. Anda juga dapat mengatur halaman awal saat login, kepadatan baris tabel (Nyaman/Ringkas), ukuran teks, suara alarm timer, mode hemat animasi, serta melihat daftar hak akses akun Anda.",
+      },
+      {
+        heading: "Foto Profil & 16 Pilihan Avatar Ilustrasi Lucu",
+        body: "Buka 'Profil & Avatar' (klik foto Anda di pojok kiri bawah atau kanan atas). Anda dapat mengunggah foto sendiri atau cukup klik 1 kali salah satu dari 16 karakter ilustrasi lucu Sela (seperti Kucing Teh, Panda Fokus, Rubah Kreatif, Kapibara Tenang, hingga Astronot Sela) yang langsung tampil di seluruh aplikasi.",
       },
     ],
   },
@@ -175,38 +242,55 @@ const GUIDE_SECTIONS = [
       },
       {
         heading: "Filter Periode, Export Excel (CSV), & Cetak PDF",
-        body: "Admin dan Semi-Admin dapat memfilter laporan berdasarkan 7 Hari, 30 Hari, 90 Hari, Tahun Ini, rentang Custom, memilih anggota tim tertentu, lalu menekan tombol 'Export Excel (CSV)' atau 'Cetak / PDF' untuk laporan evaluasi bulanan.",
+        body: "Pengguna yang memiliki izin 'Lihat Analisis KPI Semua User' dapat memfilter laporan berdasarkan 7 Hari, 30 Hari, 90 Hari, Tahun Ini, rentang Custom, memilih anggota tim tertentu, lalu menekan tombol 'Export Excel (CSV)' atau 'Cetak / PDF' untuk laporan evaluasi bulanan.",
       },
     ],
   },
   {
-    id: "journal-announcements-roles",
-    category: "Lainnya",
-    title: "Jurnal Harian, Pengumuman Tim, & Hak Akses Peran",
-    icon: ShieldCheck,
-    summary: "Fitur pendukung harian tim dan pembagian kewenangan antar peran.",
+    id: "admin-permissions-logs-backup",
+    category: "Pengaturan & Admin",
+    title: "Kontrol Admin: Hak Akses 21 Checkbox, Reset Password, Log & Backup",
+    icon: DatabaseBackup,
+    summary: "Tata kelola pengguna, audit keamanan aktivitas & error server, serta cadangan database oleh Administrator.",
     steps: [
       {
-        heading: "Menu Tools (Task Timer, Whiteboard, Matriks Prioritas, MoM A4, Acak Giliran, & Latihan Mengetik)",
-        body: "Buka menu Tools di sidebar untuk menggunakan Task Timer (Timebox, Pomodoro, Stopwatch, layar penuh, dan catat durasi ke aktivitas tugas), Whiteboard tim dengan sticky note, pintasan Ctrl+Z/Ctrl+Y/Ctrl+S & export PNG, Matriks Prioritas Eisenhower otomatis, MoM standar A4 dengan Kop Perusahaan, tema tabel RGB kustom, Asisten AI penyusun notulen, dan konversi Tindak Lanjut menjadi Tugas Sela, pengacak giliran rapat, serta Latihan Mengetik korporat.",
+        heading: "Mengatur Hak Akses Granular per Pengguna (21 Checkbox)",
+        body: "Di menu 'Tim & Pengguna', Admin dapat menekan tombol 'Hak Akses' pada pengguna mana pun untuk mencentang atau mencabut 21 izin spesifik dalam 6 kategori (misalnya izin melihat analisis KPI semua user, membuat pengumuman, mengelola keluhan, mengunggah Kop A4, hingga melihat log & backup). Tersedia preset cepat Employee, Semi-Admin, Centang Semua, dan Reset ke Default Role.",
       },
+      {
+        heading: "Reset / Ganti Password Pengguna Lain",
+        body: "Tekan ikon kunci pada baris pengguna di menu 'Tim & Pengguna' untuk mengatur password baru, membuat password acak 1 klik, serta mencentang opsi keluar dari seluruh sesi login aktif pengguna tersebut.",
+      },
+      {
+        heading: "Log Aktivitas Lengkap & Log Error Server",
+        body: "Menu 'Log & Backup Sistem' memungkinkan Admin mencari dan memfilter seluruh jejak aktivitas pengguna (login berhasil/gagal, perubahan tugas/proyek/akun, keluhan, penolakan upload berbahaya, hingga error sistem) berdasarkan kata kunci, kategori, level, pengguna, dan periode tanggal. Tab 'Log Error Server' menampilkan catatan error terbaru dari server secara cepat tanpa membebani memori.",
+      },
+      {
+        heading: "Backup Database (.SQL) & Backup Penuh + Media (.ZIP)",
+        body: "Pada tab 'Backup & Cadangan Data', Admin dapat membuat salinan database MySQL (.SQL) maupun arsip lengkap database + file unggahan (.ZIP) ke penyimpanan privat server, mengunduhnya kapan saja untuk arsip eksternal, atau menghapus arsip lama.",
+      },
+    ],
+  },
+  {
+    id: "journal-announcements",
+    category: "Lainnya",
+    title: "Jurnal Harian & Pengumuman Tim",
+    icon: ShieldCheck,
+    summary: "Catat refleksi kerja harian dan kelola jadwal pengumuman bersama.",
+    steps: [
       {
         heading: "Jurnal Harian & Mood",
         body: "Gunakan menu Jurnal Harian untuk memilih mood kerja harian dan menulis catatan pribadi per tanggal. Rata-rata mood otomatis dirangkum secara agregat pada grafik Pelaporan.",
       },
       {
         heading: "Pengumuman & Jadwal Tim",
-        body: "Klik tanggal pada kalender Pengumuman untuk membuat agenda rapat, deadline rilis, atau pengumuman bersama yang dapat dilihat seluruh tim.",
-      },
-      {
-        heading: "Pembagian Peran (Admin, Semi-Admin, Employee)",
-        body: "Admin memiliki akses penuh ke seluruh proyek, laporan, dan manajemen semua pengguna. Semi-Admin dapat memantau tim dan mengelola akun Employee (tidak dapat mengubah atau menghapus akun Admin). Employee fokus mengerjakan tugas yang ditugaskan serta proyek yang diikuti.",
+        body: "Klik tanggal pada kalender Pengumuman untuk membuat agenda rapat, deadline rilis, atau pengumuman bersama yang dapat dilihat seluruh tim sesuai izin akses.",
       },
     ],
   },
 ]
 
-const CATEGORIES = ["Semua", "Dasar", "Proyek & Papan", "Kolaborasi", "Organisasi", "Analitik", "Lainnya"]
+const CATEGORIES = ["Semua", "Dasar", "Proyek & Papan", "Kolaborasi", "Tools & MoM", "Organisasi", "Analitik", "Pengaturan & Admin", "Lainnya"]
 
 export default function GuidePage() {
   const [query, setQuery] = useState("")
@@ -247,7 +331,7 @@ export default function GuidePage() {
             Panduan Penggunaan Aplikasi
           </h1>
           <p className="text-xs text-[#6d6e6f] mt-1">
-            Pelajari alur kerja proyek, papan Kanban, subtask, @mention, arsip, hingga cara membaca skor KPI.
+            Pelajari alur kerja proyek, papan Kanban, Tools & MoM A4, pengajuan keluhan, tema tampilan, hak akses, hingga skor KPI.
           </p>
         </div>
 
@@ -292,23 +376,23 @@ export default function GuidePage() {
             <CheckCircle2 className="w-4 h-4 text-[#1F4D3A]" /> Focus · Alur Kerja Cepat
           </p>
           <p className="text-xs text-[#5A6863] mt-1 leading-relaxed">
-            Buat Proyek di sidebar, tambahkan kolom Kanban, lalu ketik tugas baru langsung di bawah kolom atau daftar.
+            Buat Proyek di sidebar, tambahkan kolom Kanban, lalu manfaatkan menu Tools (Timer, Whiteboard, MoM A4) untuk eksekusi harian.
           </p>
         </div>
         <div className="bg-white border border-[#E5E1D6] rounded-xl p-4">
           <p className="text-xs font-semibold text-[#202B28] flex items-center gap-1.5">
-            <UserCheck className="w-4 h-4 text-[#D97A4A]" /> Clarity · Tips KPI Akurat
+            <UserCheck className="w-4 h-4 text-[#D97A4A]" /> Clarity · Tips KPI & Akses
           </p>
           <p className="text-xs text-[#5A6863] mt-1 leading-relaxed">
-            Selalu tetapkan 1 PIC utama, isi tenggat dan Bobot Tugas (Poin) agar metrik efisiensi tim terukur objektif.
+            Tetapkan 1 PIC utama beserta tenggat & Bobot Poin agar KPI akurat, dan cek menu Pengaturan untuk memilih tema warna ternyaman.
           </p>
         </div>
         <div className="bg-white border border-[#E5E1D6] rounded-xl p-4">
           <p className="text-xs font-semibold text-[#202B28] flex items-center gap-1.5">
-            <Inbox className="w-4 h-4 text-[#7DA6F7]" /> Flow · Kolaborasi Tim
+            <Inbox className="w-4 h-4 text-[#7DA6F7]" /> Flow · Kolaborasi & Bantuan
           </p>
           <p className="text-xs text-[#5A6863] mt-1 leading-relaxed">
-            Gunakan @mention di komentar tugas dan pantau semua pembaruan tim secara terpusat di Kotak Masuk.
+            Gunakan @mention di komentar, pantau Kotak Masuk, dan kirim tiket lewat Pengajuan Keluhan kapan pun butuh bantuan Admin.
           </p>
         </div>
       </div>
@@ -317,7 +401,7 @@ export default function GuidePage() {
       <div className="space-y-3">
         {filteredSections.length === 0 ? (
           <div className="bg-white border border-[#e5e2e1] rounded-lg py-12 text-center text-xs text-[#8b8c8e]">
-            Topik yang Anda cari tidak ditemukan. Coba kata kunci lain seperti "KPI", "Kanban", atau "mention".
+            Topik yang Anda cari tidak ditemukan. Coba kata kunci lain seperti "MoM", "Backup", "Tema", atau "KPI".
           </div>
         ) : (
           filteredSections.map((sec) => {

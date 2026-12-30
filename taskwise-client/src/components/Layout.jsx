@@ -27,6 +27,8 @@ import {
   MessageSquareWarning,
   DatabaseBackup,
   SlidersHorizontal,
+  FolderArchive,
+  Vote,
 } from "lucide-react"
 
 export default function SelaLayout({
@@ -89,6 +91,8 @@ export default function SelaLayout({
 
   const insightNav = [
     ...(canAccessTools ? [{ id: "tools", label: "Tools", icon: Wrench }] : []),
+    { id: "documents", label: "Arsip & Modul", icon: FolderArchive },
+    { id: "polls", label: "Polling Tim", icon: Vote },
     ...(canViewStats ? [{ id: "statistics", label: "Pelaporan & KPI", icon: BarChart3 }] : []),
     { id: "journal", label: "Jurnal Harian", icon: BookOpen },
     { id: "announcements", label: "Pengumuman", icon: CalendarDays },

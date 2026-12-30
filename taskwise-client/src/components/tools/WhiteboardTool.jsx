@@ -18,6 +18,8 @@ import {
   Loader2,
   X,
   Grid,
+  Maximize2,
+  Minimize2,
 } from "lucide-react"
 
 const COLORS = ["#202B28", "#1F4D3A", "#7DA6F7", "#D97A4A", "#5A8F73", "#C86446"]
@@ -107,13 +109,57 @@ export default function WhiteboardTool({ currentUser }) {
   const [stickies, setStickies] = useState([])
   const [draftStroke, setDraftStroke] = useState(null)
 
-  // Sticky drag & draft tracking
+  // Sticky drag, fullscreen & draft tracking
   const [draggingSticky, setDraggingSticky] = useState(null)
   const [draftSavedAt, setDraftSavedAt] = useState(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
 
+  const wrapperRef = useRef(null)
   const canvasRef = useRef(null)
   const containerRef = useRef(null)
   const hydratedRef = useRef(false)
+
+  const toggleFullscreen = useCallback(async () => {
+    const el = wrapperRef.current
+    if (!isFullscreen) {
+      setIsFullscreen(true)
+      try {
+        if (el?.requestFullscreen && !document.fullscreenElement) {
+          await el.requestFullscreen()
+        }
+      } catch {
+        // Tetap gunakan mode layar penuh overlay CSS jika API native dibatasi browser
+      }
+    } else {
+      setIsFullscreen(false)
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen()
+        }
+      } catch {
+        // Abaikan
+      }
+    }
+  }, [isFullscreen])
+
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement && isFullscreen) {
+        setIsFullscreen(false)
+      }
+    }
+    document.addEventListener("fullscreenchange", onFsChange)
+    return () => document.removeEventListener("fullscreenchange", onFsChange)
+  }, [isFullscreen])
+
+  useEffect(() => {
+    if (!isFullscreen) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [isFullscreen])
 
   const parseBoardData = (raw) => {
     try {
@@ -459,13 +505,19 @@ export default function WhiteboardTool({ currentUser }) {
         } else if (k === "n") {
           e.preventDefault()
           handleAddSticky()
+        } else if (k === "f") {
+          e.preventDefault()
+          toggleFullscreen()
+        } else if (e.key === "Escape" && isFullscreen) {
+          e.preventDefault()
+          toggleFullscreen()
         }
       }
     }
 
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [handleUndo, handleRedo, handleAddSticky])
+  }, [handleUndo, handleRedo, handleAddSticky, toggleFullscreen, isFullscreen])
 
   const toolButtons = [
     { id: "pen", label: "Pena (P)", icon: Pencil },
@@ -478,7 +530,14 @@ export default function WhiteboardTool({ currentUser }) {
   ]
 
   return (
-    <div className="space-y-4">
+    <div
+      ref={wrapperRef}
+      className={
+        isFullscreen
+          ? "fixed inset-0 z-50 bg-[#F7F5EF] p-3 sm:p-4 flex flex-col gap-3 h-screen w-screen overflow-hidden"
+          : "space-y-4"
+      }
+    >
       {/* Top Board Bar: Saved Boards + Title + Save/Export */}
       <div className="bg-white border border-[#E5E1D6] rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
@@ -538,6 +597,27 @@ export default function WhiteboardTool({ currentUser }) {
             className="px-2.5 py-1.5 rounded-lg border border-[#CFC9BA] bg-white hover:bg-[#F7F5EF] text-xs font-semibold text-[#202B28] inline-flex items-center gap-1"
           >
             <Download className="w-3.5 h-3.5 text-[#1F4D3A]" /> PNG
+          </button>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-label={isFullscreen ? "Keluar layar penuh (Esc / F)" : "Mode layar penuh (F)"}
+            title={isFullscreen ? "Keluar layar penuh (Esc / F)" : "Mode layar penuh (F)"}
+            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+              isFullscreen
+                ? "bg-[#1F4D3A] border-[#1F4D3A] text-[#F7F5EF]"
+                : "border-[#CFC9BA] bg-white hover:bg-[#F7F5EF] text-[#202B28]"
+            }`}
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5" /> Keluar Layar Penuh
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5 text-[#1F4D3A]" /> Layar Penuh
+              </>
+            )}
           </button>
           {activeBoardId && (
             <button
@@ -678,8 +758,10 @@ export default function WhiteboardTool({ currentUser }) {
         ref={containerRef}
         onPointerMove={handleStickyPointerMove}
         onPointerUp={() => setDraggingSticky(null)}
-        className="relative bg-white border border-[#E5E1D6] rounded-xl overflow-hidden shadow-xs"
-        style={{ height: "520px" }}
+        className={`relative bg-white border border-[#E5E1D6] rounded-xl overflow-hidden shadow-xs flex flex-col ${
+          isFullscreen ? "flex-1 min-h-0" : ""
+        }`}
+        style={isFullscreen ? undefined : { height: "540px" }}
       >
         {loading && (
           <div className="absolute inset-0 bg-white/70 z-20 flex items-center justify-center">
@@ -694,7 +776,7 @@ export default function WhiteboardTool({ currentUser }) {
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          className="w-full h-full touch-none cursor-crosshair block"
+          className="w-full flex-1 min-h-0 touch-none cursor-crosshair block"
         />
 
         {/* Draggable Sticky Notes */}
@@ -750,6 +832,7 @@ export default function WhiteboardTool({ currentUser }) {
           <span><strong>O</strong> Lingkaran</span>
           <span><strong>E</strong> Penghapus</span>
           <span><strong>N</strong> Sticky Note</span>
+          <span><strong>F</strong> Layar Penuh</span>
         </div>
       </div>
     </div>

@@ -47,9 +47,11 @@ Dirancang untuk pemakaian tim lintas divisi (Executive, Management, IT, HR, Acco
 - **Dependensi Tugas (*Blocked By*) & Optimistic Locking (`409`):** Cegah penyelesaian tugas selama tugas prasyarat belum selesai (dengan deteksi dependensi melingkar) dan cegah timpaan editan bersamaan antar pengguna.
 - **Tugas Berulang (*Recurring Tasks*):** Pengulangan Harian, Mingguan, atau Bulanan yang otomatis membuat jadwal berikutnya saat tugas ditandai selesai.
 
-### 3. Tools & Utilitas Fokus Korporat
+### 3. Tools, Arsip & Modul Dokumen, serta Polling Tim
+- **Arsip & Modul Dokumen:** Repositori dokumen dan modul perusahaan dengan **folder bertingkat**, pengaturan **hak akses per orang** (`Semua Pengguna` atau `Pengguna Tertentu` dengan izin `Lihat` / `Edit`), **pratinjau langsung** (Lightbox gambar & penampil PDF inline), penghitung unduhan, serta **notifikasi otomatis ke Kotak Masuk** bagi pengguna yang memiliki akses saat folder dibagikan atau dokumen baru diunggah.
+- **Polling Tim & Polling Media + Export PDF:** Buat polling pertanyaan teks (seperti *"Tahun 2027 mau outing ke mana?"*) maupun **polling media** dengan lampiran gambar/PDF/dokumen per opsi yang dapat dilihat dalam **mode pratinjau** sebelum peserta memilih. Mendukung pilihan tunggal/multi-pilihan, mode anonim, batas waktu tutup otomatis, pemilihan peserta (**Semua Tim** atau **Peserta Tertentu** dengan pilih cepat per divisi), notifikasi Kotak Masuk saat diundang dan saat polling ditutup, serta tombol **Unduh Hasil PDF (A4)**.
 - **Task Timer:** Mode Timebox, Pomodoro, & Stopwatch dengan mode layar penuh, alarm lembut, pencatatan durasi langsung ke aktivitas tugas Sela, dan tahan refresh.
-- **Whiteboard Tim:** Papan sketsa interaktif dengan alat pena, bentuk diagram, teks, Sticky Notes, pintasan keyboard (`Ctrl+Z`, `Ctrl+Y`, `Ctrl+S`, tombol angka/huruf cepat), penyimpanan ke database, auto-save draft, dan ekspor PNG.
+- **Whiteboard Tim (Mode Layar Penuh):** Papan sketsa interaktif dengan alat pena, bentuk diagram, teks, Sticky Notes, **mode Layar Penuh** (tombol & pintasan `F` / `Esc`), pintasan keyboard (`Ctrl+Z`, `Ctrl+Y`, `Ctrl+S`, tombol huruf cepat), penyimpanan ke database, auto-save draft, dan ekspor PNG.
 - **Matriks Prioritas (Eisenhower):** 4 kuadran prioritas otomatis terhubung langsung ke tugas aktif pengguna.
 - **MoM Standar A4 (*Minutes of Meeting*):**
   - Manajemen **Kop Surat / Header / Footer ukuran A4** (Full-Page A4 atau Header & Footer terpisah) dengan pengaturan margin aman.
@@ -64,10 +66,10 @@ Dirancang untuk pemakaian tim lintas divisi (Executive, Management, IT, HR, Acco
 ### 4. Pelaporan, KPI Korporat, & Ekspor Data
 - **Mesin KPI Korporat & Grafik Lengkap Semua Anggota:** Menilai kinerja berdasarkan **Bobot Tugas (Poin)**, ketepatan waktu bertingkat (`submitted_at` / `completed_at` dalam zona waktu `Asia/Jakarta`), faktor revisi, dan tetap menyimpan histori tugas yang diarsipkan. Grafik *Skor Efisiensi KPI per Anggota* dan *Beban Kerja per Anggota Tim* menggunakan layout horizontal dinamis yang menampilkan **seluruh anggota tim tanpa terpotong**. Tugas aktif yang masih *on-track* tidak memotong skor KPI.
 - **Ekspor Laporan:** Unduh **Daftar Tugas** maupun **Rekap KPI Bulanan** dalam format **CSV (siap buka di Microsoft Excel)** serta fitur **Cetak / Simpan PDF** siap rapat.
-- **Kotak Masuk (*Inbox*), Pengumuman Fleksibel, & Pengingat Otomatis:** Notifikasi terpusat untuk penugasan, review, revisi, `@mention`, keluhan, serta **Pengumuman Tim** yang bisa dikirim ke **Semua Pengguna** atau **Penerima Tertentu** saja (otomatis masuk ke tab Pengumuman di Kotak Masuk penerima), ditambah scheduler pengingat H-1 dan keterlambatan (`php artisan tasks:send-reminders`).
+- **Kotak Masuk (*Inbox*), Pengumuman Fleksibel, & Pengingat Otomatis:** Notifikasi terpusat untuk penugasan, review, revisi, `@mention`, keluhan, berbagi folder/dokumen Arsip & Modul, undangan/penutupan Polling Tim, serta **Pengumuman Tim** yang bisa dikirim ke **Semua Pengguna** atau **Penerima Tertentu** saja (otomatis masuk ke tab Pengumuman di Kotak Masuk penerima), ditambah scheduler pengingat H-1 dan keterlambatan (`php artisan tasks:send-reminders`).
 
 ### 5. Tata Kelola Admin, Keamanan, Keluhan, & Personalisasi Pengguna
-- **Matriks Hak Akses Granular (21 Checkbox Permission):** Admin dapat mengatur izin per pengguna secara mendetail dalam 6 kategori (Tugas & Proyek, Analitik KPI, Pengumuman & Keluhan, Tools & AI, Manajemen Pengguna, serta Log & Backup) lengkap dengan preset role.
+- **Matriks Hak Akses Granular (23 Checkbox Permission):** Admin dapat mengatur izin per pengguna secara mendetail dalam 6 kategori (Tugas & Proyek, Analitik KPI, Pengumuman & Keluhan, Tools, Arsip & Polling, Manajemen Pengguna, serta Log & Backup) lengkap dengan preset role.
 - **Reset Password Pengguna oleh Admin:** Admin dapat mereset atau mengganti password akun lain, membuat password acak 1 klik, serta mencabut seluruh sesi login aktif pengguna tersebut.
 - **Log Aktivitas Lengkap & Error Log Server (Khusus Admin):** Mencatat seluruh aktivitas mutasi data, autentikasi (login berhasil/gagal, logout), penolakan keamanan upload, dan exception server, dilengkapi pencarian cepat, filter kategori/level/pengguna/tanggal, pembaca `laravel.log` hemat RAM, dan pembersih log lama (`> 30 hari`).
 - **Backup Database & Media (Khusus Admin):** Pembuatan cadangan `.SQL` (streaming PDO per chunk) maupun `.ZIP` penuh (Database + Media) ke direktori privat server dengan tombol unduh & hapus aman.
@@ -88,7 +90,7 @@ Dirancang untuk pemakaian tim lintas divisi (Executive, Management, IT, HR, Acco
 |---|---|
 | [Panduan Instalasi Lokal](docs/INSTALL-LOCAL.md) | Cara install dan menjalankan Sela di laptop (Windows WAMP/XAMPP/Laragon, macOS, Linux) termasuk ekstensi GD/Zip dan konfigurasi opsional Asisten AI |
 | [Panduan Deploy ke Server](docs/DEPLOY-SERVER.md) | Cara publish ke server produksi (Nginx/Apache, `.env` produksi, keamanan storage, build React, cron scheduler, backup, & update) |
-| [Panduan Alur Kerja, Hak Akses & Formula KPI](docs/KPI-AND-WORKFLOW.md) | Penjelasan 21 hak akses granular, rumus KPI Korporat, alur review, keamanan upload, dan daftar endpoint API lengkap |
+| [Panduan Alur Kerja, Hak Akses & Formula KPI](docs/KPI-AND-WORKFLOW.md) | Penjelasan 23 hak akses granular, rumus KPI Korporat, alur review, Arsip & Modul, Polling Tim, keamanan upload, dan daftar endpoint API lengkap |
 
 ## Ringkasan Quick Start (Lokal)
 
@@ -127,13 +129,13 @@ Sela-Task-Management-System/
 ├── app/
 │   ├── Console/Commands/        # Scheduler pengingat tenggat otomatis
 │   ├── Http/
-│   │   ├── Controllers/Api/V1/  # REST API (Home, Tasks, Projects, KPI, Tools, Complaints, AdminSystem, dll.)
+│   │   ├── Controllers/Api/V1/  # REST API (Home, Tasks, Projects, Documents, Polls, KPI, Tools, Complaints, AdminSystem, dll.)
 │   │   └── Middleware/          # AuditActivityMiddleware (pencatatan log aktivitas otomatis)
-│   ├── Models/                  # User, Task, Project, MeetingNote, MomLetterhead, SystemLog, Complaint, dll.
+│   ├── Models/                  # User, Task, Project, DocumentFolder, Document, Poll, MeetingNote, SystemLog, Complaint, dll.
 │   ├── Observers/               # Audit trail tugas & auto-update progress
 │   ├── Policies/                # Otorisasi granular & kunci jadwal/bobot
 │   ├── Services/                # TaskProgressService, SecureUploadService, SystemLogService, DatabaseBackupService
-│   └── Support/                 # Permissions (katalog 21 hak akses & preferensi default)
+│   └── Support/                 # Permissions (katalog 23 hak akses & preferensi default)
 ├── database/
 │   ├── migrations/              # Skema lengkap + composite indexes
 │   └── seeders/                 # DemoDataSeeder (17 akun tim + 6 label bersih)
@@ -148,9 +150,9 @@ Sela-Task-Management-System/
     │   └── brand/               # Aset resmi logo Sela (SVG)
     └── src/
         ├── components/          # Layout, TaskDrawer, TaskForm, Timeline, ProjectModal, tools/*
-        ├── pages/               # Home, Tasks, Inbox, Tools, Statistics, Complaints, AdminControl, Settings, Profile, Guide
+        ├── pages/               # Home, Tasks, Inbox, Tools, Documents, Polls, Statistics, Complaints, AdminControl, Settings, Profile, Guide
         ├── services/api.js      # Axios client + resolveMediaUrl + 401 interceptor
-        └── utils/               # exportMomPdf.js & userPreferences.js
+        └── utils/               # exportMomPdf.js, exportPollPdf.js & userPreferences.js
 ```
 
 ## Tech Stack

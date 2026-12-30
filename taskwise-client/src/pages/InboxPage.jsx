@@ -16,6 +16,8 @@ import {
   AlertTriangle,
   Megaphone,
   MessageSquareWarning,
+  FolderArchive,
+  Vote,
 } from "lucide-react"
 
 const typeIcon = (type) => {
@@ -27,6 +29,12 @@ const typeIcon = (type) => {
     case "complaint_new":
     case "complaint_updated":
       return <MessageSquareWarning className="w-4 h-4 text-[#9A3412]" />
+    case "document_shared":
+    case "document_uploaded":
+      return <FolderArchive className="w-4 h-4 text-[#1F4D3A]" />
+    case "poll_invited":
+    case "poll_closed":
+      return <Vote className="w-4 h-4 text-[#1F4D3A]" />
     case "task_completed":
       return <CheckCircle2 className="w-4 h-4 text-[#1F4D3A]" />
     case "project_added":
@@ -87,6 +95,10 @@ export default function InboxPage({ onOpenTask, onNavigate, onUnreadChanged }) {
       onNavigate("announcements")
     } else if ((notif.type === "complaint_new" || notif.type === "complaint_updated") && onNavigate) {
       onNavigate("complaints")
+    } else if ((notif.type === "document_shared" || notif.type === "document_uploaded") && onNavigate) {
+      onNavigate("documents")
+    } else if ((notif.type === "poll_invited" || notif.type === "poll_closed") && onNavigate) {
+      onNavigate("polls")
     }
   }
 
@@ -219,6 +231,16 @@ export default function InboxPage({ onOpenTask, onNavigate, onUnreadChanged }) {
                 {(n.type === "complaint_new" || n.type === "complaint_updated") && (
                   <span className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#1F4D3A]">
                     Buka halaman keluhan <ExternalLink className="w-3 h-3" />
+                  </span>
+                )}
+                {(n.type === "document_shared" || n.type === "document_uploaded") && (
+                  <span className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#1F4D3A]">
+                    Buka Arsip & Modul <ExternalLink className="w-3 h-3" />
+                  </span>
+                )}
+                {(n.type === "poll_invited" || n.type === "poll_closed") && (
+                  <span className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#1F4D3A]">
+                    Buka Polling Tim <ExternalLink className="w-3 h-3" />
                   </span>
                 )}
               </div>

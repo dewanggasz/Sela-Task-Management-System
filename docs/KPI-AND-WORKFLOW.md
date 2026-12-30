@@ -1,12 +1,12 @@
 # Panduan Alur Kerja Enterprise, Hak Akses Granular & Formula KPI Sela
 
-Dokumen ini merangkum aturan bisnis, matriks hak akses 21 izin granular, keamanan upload & audit log, formula penilaian KPI, serta daftar endpoint API utama pada **Sela**.
+Dokumen ini merangkum aturan bisnis, matriks hak akses 23 izin granular, keamanan upload & audit log, formula penilaian KPI, serta daftar endpoint API utama pada **Sela**.
 
 ---
 
-## 1. Peran & Matriks 21 Hak Akses Granular (*Roles & Permissions*)
+## 1. Peran & Matriks 23 Hak Akses Granular (*Roles & Permissions*)
 
-Setiap pengguna memiliki peran dasar (`admin`, `semi_admin`, `employee`), namun **Admin utama** dapat menyesuaikan **21 izin checkbox** secara spesifik per pengguna melalui menu **Tim, Pengguna & Hak Akses -> Hak Akses** (`app/Support/Permissions.php`):
+Setiap pengguna memiliki peran dasar (`admin`, `semi_admin`, `employee`), namun **Admin utama** dapat menyesuaikan **23 izin checkbox** secara spesifik per pengguna melalui menu **Tim, Pengguna & Hak Akses -> Hak Akses** (`app/Support/Permissions.php`):
 
 | Kategori | Kunci Izin | Default `admin` | Default `semi_admin` | Default `employee` |
 |---|---|---|---|---|
@@ -22,10 +22,12 @@ Setiap pengguna memiliki peran dasar (`admin`, `semi_admin`, `employee`), namun 
 | **Pengumuman & Keluhan** | `announcements.create` (Buat & edit pengumuman) | Ya | Ya | Ya |
 | | `announcements.delete` (Hapus pengumuman) | Ya | Ya | Tidak |
 | | `complaints.manage` (Kelola & tanggapi keluhan semua user) | Ya | Tidak | Tidak |
-| **Tools, MoM & AI** | `tools.access` (Akses menu Tools & Utilitas) | Ya | Ya | Ya |
+| **Tools, Arsip & Polling** | `tools.access` (Akses menu Tools & Utilitas) | Ya | Ya | Ya |
 | | `tools.mom_manage` (Buat & kelola MoM A4) | Ya | Ya | Ya |
 | | `tools.letterhead_manage` (Kelola Kop Surat A4 perusahaan) | Ya | Ya | Tidak |
 | | `tools.ai_assistant` (Gunakan Asisten AI MoM) | Ya | Ya | Ya |
+| | `documents.manage` (Buat folder & unggah dokumen di Arsip & Modul) | Ya | Ya | Ya |
+| | `polls.create` (Buat & tutup polling tim/media) | Ya | Ya | Ya |
 | **Tim & Pengguna** | `users.view` (Akses halaman Tim & Pengguna) | Ya | Ya | Tidak |
 | | `users.manage` (Tambah, edit, & hapus pengguna) | Ya | Ya (hanya `employee`) | Tidak |
 | | `users.reset_password` (Reset password user lain) | Ya | Ya (hanya `employee`) | Tidak |
@@ -111,9 +113,11 @@ $$\text{Skor KPI} = \text{clamp}\left(0,\; 100,\; \frac{\sum (\text{Bobot} \time
 - **Tugas & Workflow:** `GET/POST/PUT/DELETE /v1/tasks` (mendukung `initial_subtasks` & `dependency_ids` saat pembuatan + deskripsi Rich Text), `GET /tasks/board` (termasuk `cover_image_url` & `attachment_count`), `GET /tasks/calendar`, `POST /tasks/reorder`, `POST /tasks/bulk`, `POST /tasks/{id}/duplicate`, `POST /tasks/{id}/submit-review`, `POST /tasks/{id}/review`, `POST/DELETE /tasks/{id}/dependencies`, `POST /tasks/{id}/archive`, `GET /tasks/trashed`, `POST /tasks/{id}/restore`
 - **Template Tugas Satuan:** `GET/POST /v1/task-templates`, `DELETE /v1/task-templates/{taskTemplate}`
 - **Tools & MoM A4:** `/tools/whiteboards/*`, `/tools/letterheads/*`, `/tools/meeting-notes/*`, `POST /tools/meeting-notes/{id}/evidence`, `GET /tools/mom/ai-models`, `POST /tools/mom/generate-ai`
+- **Arsip & Modul Dokumen:** `GET /v1/documents`, `POST/PUT/DELETE /v1/document-folders`, `POST/PUT/DELETE /v1/documents`, `GET /v1/documents/{document}/download` (validasi izin folder & dokumen ketat `403`, unggahan aman maks 10 MB via `SecureUploadService`)
+- **Polling Tim & Polling Media:** `GET/POST /v1/polls`, `POST /v1/polls/{poll}/vote`, `POST /v1/polls/{poll}/close`, `DELETE /v1/polls/{poll}` (dukungan `option_files[]` per opsi, auto-close saat melewati `closes_at`, serta ekspor PDF A4 di sisi klien)
 - **Keluhan Pengguna:** `GET/POST /v1/complaints`, `PUT /v1/complaints/{id}/respond`, `DELETE /v1/complaints/{id}`
 - **Kontrol Admin (Log & Backup):** `GET /v1/admin/logs`, `DELETE /v1/admin/logs/prune`, `GET /v1/admin/error-logs`, `GET/POST /v1/admin/backups`, `GET /v1/admin/backups/{filename}/download`, `DELETE /v1/admin/backups/{filename}`
 - **Notifikasi Kotak Masuk (*Inbox*) & Pengumuman Fleksibel:**
-  - Kotak Masuk menampung 10 jenis notifikasi: penugasan tugas, penambahan proyek, `@mention`, komentar, pengajuan review, permintaan revisi, tugas selesai, pengingat tenggat H-1/terlambat (menghormati preferensi `due_reminders` per pengguna), keluhan baru/tanggapan, serta **Pengumuman**.
+  - Kotak Masuk menampung 14 jenis notifikasi: penugasan tugas, penambahan proyek, `@mention`, komentar, pengajuan review, permintaan revisi, tugas selesai, pengingat tenggat H-1/terlambat (menghormati preferensi `due_reminders` per pengguna), keluhan baru/tanggapan, pengumuman, berbagi folder/dokumen (`document_shared`, `document_uploaded`), serta undangan & hasil penutupan polling (`poll_invited`, `poll_closed`).
   - Pengumuman mendukung target **Semua Pengguna (`all`)** maupun **Penerima Tertentu (`selected`)** melalui tabel `announcement_user`; pengumuman khusus hanya terlihat oleh pembuat, penerima terpilih, dan Admin, serta otomatis mengirim notifikasi Kotak Masuk secara bulk.
 - **Notifikasi, Pelaporan, Jurnal & Pengumuman:** `/notifications/*`, `GET /statistics`, `GET /exports/tasks`, `GET /exports/kpi`, `/journals/*`, `/announcements/*` (`audience_type`: `all` | `selected`, `recipient_ids`, `notify_inbox`)

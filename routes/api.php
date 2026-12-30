@@ -17,6 +17,8 @@ use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Controllers\Api\V1\WorkspaceToolController;
 use App\Http\Controllers\Api\V1\AdminSystemController;
 use App\Http\Controllers\Api\V1\ComplaintController;
+use App\Http\Controllers\Api\V1\DocumentController;
+use App\Http\Controllers\Api\V1\PollController;
 use App\Http\Resources\Api\V1\UserResource;
 use App\Services\SystemLogService;
 use Illuminate\Http\Request;
@@ -155,6 +157,23 @@ Route::middleware('auth:sanctum')->prefix('v1')->group(function () {
 
     // Pengumuman
     Route::apiResource('announcements', AnnouncementController::class);
+
+    // Arsip & Modul Dokumen (Folder Bertingkat + Hak Akses + Notifikasi)
+    Route::get('documents', [DocumentController::class, 'index']);
+    Route::post('document-folders', [DocumentController::class, 'storeFolder']);
+    Route::put('document-folders/{folder}', [DocumentController::class, 'updateFolder']);
+    Route::delete('document-folders/{folder}', [DocumentController::class, 'destroyFolder']);
+    Route::post('documents', [DocumentController::class, 'storeDocument'])->middleware('throttle:uploads');
+    Route::put('documents/{document}', [DocumentController::class, 'updateDocument']);
+    Route::delete('documents/{document}', [DocumentController::class, 'destroyDocument']);
+    Route::get('documents/{document}/download', [DocumentController::class, 'downloadDocument']);
+
+    // Polling Tim & Polling Media (Teks, Gambar, Dokumen + Export PDF)
+    Route::get('polls', [PollController::class, 'index']);
+    Route::post('polls', [PollController::class, 'store'])->middleware('throttle:uploads');
+    Route::post('polls/{poll}/vote', [PollController::class, 'vote']);
+    Route::post('polls/{poll}/close', [PollController::class, 'close']);
+    Route::delete('polls/{poll}', [PollController::class, 'destroy']);
 
     // Workspace Tools (Whiteboard, MoM A4, Kop Surat, Dokumentasi, & Asisten AI)
     Route::get('tools/whiteboards', [WorkspaceToolController::class, 'indexWhiteboards']);

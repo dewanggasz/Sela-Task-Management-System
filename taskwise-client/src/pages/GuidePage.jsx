@@ -15,6 +15,8 @@ import {
   SlidersHorizontal,
   MessageSquareWarning,
   DatabaseBackup,
+  FolderArchive,
+  Vote,
   ChevronDown,
   ChevronRight,
 } from "lucide-react"
@@ -153,8 +155,8 @@ const GUIDE_SECTIONS = [
         body: "Gunakan Task Timer (Timebox, Pomodoro, Stopwatch) dengan mode layar penuh dan alarm lembut; durasi fokus yang selesai bisa dicatat langsung ke riwayat aktivitas tugas Sela. Tab Matriks Prioritas mengelompokkan tugas aktif Anda secara otomatis ke 4 kuadran Eisenhower.",
       },
       {
-        heading: "Whiteboard dengan Pintasan Keyboard & Auto-Save",
-        body: "Gambar diagram alur, garis, panah, teks, dan Sticky Notes bersama tim. Gunakan pintasan Ctrl+Z (Undo), Ctrl+Y (Redo), Ctrl+S (Simpan), serta tombol cepat alat. Draft papan otomatis tersimpan di browser agar tidak hilang saat ter-refresh, dan hasil akhir dapat diunduh sebagai PNG.",
+        heading: "Whiteboard Mode Layar Penuh, Pintasan Keyboard, & Auto-Save",
+        body: "Gambar diagram alur, garis, panah, teks, dan Sticky Notes bersama tim. Klik tombol 'Layar Penuh' (atau tekan tombol F, lalu Esc untuk keluar) agar kanvas melebar penuh ke seluruh layar saat rapat atau brainstorming. Gunakan pintasan Ctrl+Z (Undo), Ctrl+Y (Redo), Ctrl+S (Simpan), serta tombol cepat alat. Draft papan otomatis tersimpan di browser agar tidak hilang saat ter-refresh, dan hasil akhir dapat diunduh sebagai PNG.",
       },
       {
         heading: "MoM (A4): Kop Perusahaan, 6 Pilihan Font, Tema RGB, & Asisten AI",
@@ -167,6 +169,44 @@ const GUIDE_SECTIONS = [
       {
         heading: "Acak Giliran Rapat & Latihan Mengetik Korporat",
         body: "Gunakan Acak Giliran untuk memilih urutan pembicara standup harian dari anggota tim lengkap dengan timer bicara, serta Latihan Mengetik untuk mengasah kecepatan (WPM) dan akurasi mengetik dalam bahasa Indonesia, Inggris, maupun angka.",
+      },
+    ],
+  },
+  {
+    id: "documents-archive",
+    category: "Kolaborasi",
+    title: "Arsip & Modul Dokumen (Folder, Hak Akses, & Notifikasi)",
+    icon: FolderArchive,
+    summary: "Simpan SOP, modul kerja, dan file tim dalam folder bertingkat dengan kontrol izin per orang.",
+    steps: [
+      {
+        heading: "Membuat Folder Bertingkat & Mengatur Hak Akses",
+        body: "Buka menu 'Arsip & Modul' di sidebar lalu klik 'Folder Baru'. Anda dapat memilih akses 'Semua Pengguna' atau 'Pengguna Tertentu' dan menentukan izin masing-masing orang (Lihat saja atau Edit/Unggah). Anggota yang diberi akses langsung menerima notifikasi di Kotak Masuk.",
+      },
+      {
+        heading: "Mengunggah Dokumen, Pratinjau Langsung, & Unduh Aman",
+        body: "Klik 'Unggah Dokumen' untuk menambahkan PDF, Word, Excel, PowerPoint, gambar, CSV, TXT, atau ZIP (maksimal 10 MB). Klik judul atau ikon mata untuk membuka pratinjau gambar layar penuh maupun penampil PDF langsung di halaman. Saat dokumen baru diunggah, seluruh pengguna yang memiliki izin akses otomatis mendapat notifikasi.",
+      },
+    ],
+  },
+  {
+    id: "team-polls",
+    category: "Kolaborasi",
+    title: "Polling Tim, Polling Media (Preview), & Export PDF",
+    icon: Vote,
+    summary: "Ambil keputusan tim secara cepat dengan polling teks maupun voting gambar/dokumen lengkap dengan rekap PDF.",
+    steps: [
+      {
+        heading: "Membuat Polling Teks atau Polling Media",
+        body: "Buka menu 'Polling Tim' di sidebar lalu klik '+ Buat Polling Baru'. Tulis pertanyaan (misal: 'Tahun 2027 mau outing ke mana?' atau pemilihan desain), atur opsi pilihan tunggal/multi-pilihan, mode anonim, dan batas waktu tutup. Pada setiap opsi jawaban, Anda bisa melampirkan gambar atau dokumen PDF/Office agar peserta bisa meninjaunya terlebih dahulu.",
+      },
+      {
+        heading: "Memilih Peserta, Pratinjau Media, & Memberikan Suara",
+        body: "Tentukan apakah polling ditujukan untuk Semua Pengguna atau Peserta Tertentu (tersedia pilih cepat per divisi). Peserta yang diundang menerima notifikasi di Kotak Masuk. Sebelum memilih, peserta bisa mengklik tombol 'Lihat' / 'Pratinjau' pada gambar atau dokumen opsi, lalu menekan 'Kirim Pilihan'.",
+      },
+      {
+        heading: "Menutup Polling & Mengunduh Hasil PDF",
+        body: "Pembuat polling atau Admin dapat menekan 'Tutup Polling' kapan saja; sistem langsung mengirim ringkasan pilihan teratas ke Kotak Masuk seluruh peserta. Klik 'Unduh Hasil PDF' pada kartu polling mana pun untuk mengunduh laporan rekap A4 lengkap berisi persentase suara, grafik batang, gambar opsi, dan daftar pemilih (untuk polling non-anonim).",
       },
     ],
   },
@@ -253,13 +293,13 @@ const GUIDE_SECTIONS = [
   {
     id: "admin-permissions-logs-backup",
     category: "Pengaturan & Admin",
-    title: "Kontrol Admin: Hak Akses 21 Checkbox, Reset Password, Log & Backup",
+    title: "Kontrol Admin: Hak Akses 23 Checkbox, Reset Password, Log & Backup",
     icon: DatabaseBackup,
     summary: "Tata kelola pengguna, audit keamanan aktivitas & error server, serta cadangan database oleh Administrator.",
     steps: [
       {
-        heading: "Mengatur Hak Akses Granular per Pengguna (21 Checkbox)",
-        body: "Di menu 'Tim & Pengguna', Admin dapat menekan tombol 'Hak Akses' pada pengguna mana pun untuk mencentang atau mencabut 21 izin spesifik dalam 6 kategori (misalnya izin melihat analisis KPI semua user, membuat pengumuman, mengelola keluhan, mengunggah Kop A4, hingga melihat log & backup). Tersedia preset cepat Employee, Semi-Admin, Centang Semua, dan Reset ke Default Role.",
+        heading: "Mengatur Hak Akses Granular per Pengguna (23 Checkbox)",
+        body: "Di menu 'Tim & Pengguna', Admin dapat menekan tombol 'Hak Akses' pada pengguna mana pun untuk mencentang atau mencabut 23 izin spesifik dalam 6 kategori (termasuk izin analisis KPI semua user, pengumuman, keluhan, Kop A4, Arsip & Modul, Polling Tim, hingga log & backup). Tersedia preset cepat Employee, Semi-Admin, Centang Semua, dan Reset ke Default Role.",
       },
       {
         heading: "Reset / Ganti Password Pengguna Lain",

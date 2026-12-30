@@ -275,3 +275,24 @@ export const getTaskTemplates = (projectId = null) =>
     apiClient.get('/v1/task-templates', { params: projectId ? { project_id: projectId } : {} });
 export const createTaskTemplate = (data) => apiClient.post('/v1/task-templates', data);
 export const deleteTaskTemplate = (id) => apiClient.delete(`/v1/task-templates/${id}`);
+
+// --- ARSIP & MODUL DOKUMEN ---
+export const getDocuments = (params = {}) => apiClient.get('/v1/documents', { params: cleanParams(params) });
+export const createDocumentFolder = (data) => apiClient.post('/v1/document-folders', data);
+export const updateDocumentFolder = (id, data) => apiClient.put(`/v1/document-folders/${id}`, data);
+export const deleteDocumentFolder = (id) => apiClient.delete(`/v1/document-folders/${id}`);
+export const uploadDocument = (formData) =>
+    apiClient.post('/v1/documents', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+export const updateDocument = (id, data) => apiClient.put(`/v1/documents/${id}`, data);
+export const deleteDocument = (id) => apiClient.delete(`/v1/documents/${id}`);
+export const downloadDocument = (id) =>
+    apiClient.get(`/v1/documents/${id}/download`, { responseType: 'blob' });
+
+// --- POLLING TIM & POLLING MEDIA ---
+export const getPolls = (params = {}) => apiClient.get('/v1/polls', { params: cleanParams(params) });
+export const createPoll = (formData) =>
+    apiClient.post('/v1/polls', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+export const votePoll = (pollId, optionIds) =>
+    apiClient.post(`/v1/polls/${pollId}/vote`, { option_ids: optionIds });
+export const closePoll = (pollId) => apiClient.post(`/v1/polls/${pollId}/close`);
+export const deletePoll = (pollId) => apiClient.delete(`/v1/polls/${pollId}`);

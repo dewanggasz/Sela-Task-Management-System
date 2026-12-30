@@ -16,6 +16,8 @@ const JournalPage = lazy(() => import("./pages/JournalPage"))
 const AnnouncementPage = lazy(() => import("./pages/AnnouncementPage"))
 const GuidePage = lazy(() => import("./pages/GuidePage"))
 const ToolsPage = lazy(() => import("./pages/ToolsPage"))
+const DocumentsPage = lazy(() => import("./pages/DocumentsPage"))
+const PollsPage = lazy(() => import("./pages/PollsPage"))
 const ComplaintsPage = lazy(() => import("./pages/ComplaintsPage"))
 const AdminControlPage = lazy(() => import("./pages/AdminControlPage"))
 const SettingsPage = lazy(() => import("./pages/SettingsPage"))
@@ -29,7 +31,7 @@ const PageFallback = () => (
 
 const getInitialPage = () => {
   const saved = localStorage.getItem("activePage")
-  const valid = ["home", "myTasks", "allTasks", "project", "inbox", "tools", "statistics", "journal", "announcements", "complaints", "adminControl", "settings", "guide", "userManagement", "profile"]
+  const valid = ["home", "myTasks", "allTasks", "project", "inbox", "tools", "documents", "polls", "statistics", "journal", "announcements", "complaints", "adminControl", "settings", "guide", "userManagement", "profile"]
   return valid.includes(saved) ? saved : "home"
 }
 
@@ -292,6 +294,14 @@ function App() {
             projects={projects}
             onRefreshProjects={() => setWorkspaceRefreshTick((t) => t + 1)}
           />
+        )}
+
+        {activePage === "documents" && (
+          <DocumentsPage currentUser={currentUser} users={users} />
+        )}
+
+        {activePage === "polls" && (
+          <PollsPage currentUser={currentUser} users={users} />
         )}
 
         {activePage === "statistics" && (

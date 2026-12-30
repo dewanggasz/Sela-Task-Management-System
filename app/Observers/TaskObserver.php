@@ -97,7 +97,24 @@ class TaskObserver
         }
 
         $now = now();
-        $notificationRows = $uniqueRecipients->map(fn($recipient) => [
+        // Cegah notifikasi duplikat jika status selesai tersentuh berulang dalam 2 menit
+        $recentRecipientIds = AppNotification::where('task_id', $task->id)
+            ->where('actor_id', $completer->id)
+            ->where('type', 'task_completed')
+            ->where('created_at', '>=', $now->copy()->subSeconds(120))
+            ->pluck('user_id')
+            ->map(fn($id) => (int) $id)
+            ->all();
+
+        $filteredRecipients = $uniqueRecipients->reject(
+            fn($u) => in_array((int) $u->id, $recentRecipientIds, true)
+        )->values();
+
+        if ($filteredRecipients->isEmpty()) {
+            return;
+        }
+
+        $notificationRows = $filteredRecipients->map(fn($recipient) => [
             'user_id' => $recipient->id,
             'actor_id' => $completer->id,
             'type' => 'task_completed',
@@ -111,7 +128,7 @@ class TaskObserver
 
         AppNotification::insert($notificationRows);
 
-        foreach ($uniqueRecipients as $recipient) {
+        foreach ($filteredRecipients as $recipient) {
             try {
                 Mail::to($recipient->email)->queue(new TaskCompletedNotification($task, $completer, $recipient));
             } catch (\Throwable $e) {

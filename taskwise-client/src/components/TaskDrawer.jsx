@@ -3,6 +3,7 @@ import gsap from "gsap"
 import ImageLightbox from "./ImageLightbox"
 import CommentSection from "./CommentSection"
 import TaskRichEditor, { formatTaskDescriptionHtml } from "./TaskRichEditor"
+import SelaSelect from "./SelaSelect"
 import {
   getTask,
   getTaskActivities,
@@ -106,33 +107,58 @@ export default function TaskDrawer({
 
   const drawerRef = useRef(null)
   const fileInputRef = useRef(null)
+  const inFlightPatchRef = useRef(null)
+  const loadSeqRef = useRef(0)
 
   const loadData = useCallback(async () => {
     if (!taskId) return
+    const seq = ++loadSeqRef.current
     setLoading(true)
     setError("")
     setConflictDetected(false)
     try {
+      // Tunggu mutasi terakhir selesai dulu agar data yang diambil tidak basi (stale)
+      if (inFlightPatchRef.current) {
+        try {
+          await inFlightPatchRef.current
+        } catch {
+          // lanjut muat data terbaru
+        }
+      }
       const [tRes, aRes] = await Promise.all([getTask(taskId), getTaskActivities(taskId)])
+      if (seq !== loadSeqRef.current) return
       const loaded = tRes.data.data
       setTask(loaded)
       setTitleDraft(loaded.title || "")
       setDescDraft(loaded.description || "")
       setActivities(aRes.data.data || [])
     } catch {
-      onClose()
+      if (seq === loadSeqRef.current) onClose()
     } finally {
-      setLoading(false)
+      if (seq === loadSeqRef.current) setLoading(false)
     }
   }, [taskId, onClose])
 
   useEffect(() => {
     if (taskId) {
+      setTask((prev) => (prev && prev.id !== taskId ? null : prev))
       loadData()
     } else {
       setTask(null)
     }
   }, [taskId, loadData])
+
+  const navigateToRelatedTask = async (targetTask) => {
+    if (!targetTask || !onSelectTask) return
+    if (inFlightPatchRef.current) {
+      try {
+        await inFlightPatchRef.current
+      } catch {
+        // lanjut navigasi
+      }
+    }
+    onSelectTask(targetTask)
+  }
 
   // Subtle GSAP slide-in from right
   useEffect(() => {
@@ -177,28 +203,41 @@ export default function TaskDrawer({
   const canApprove = Boolean(task?.can_approve)
 
   const patchTask = async (payload) => {
-    if (!task || !canModify) return
+    if (!task || !canModify || savingField) return
+    const prevTask = task
     setSavingField(true)
     setError("")
     setConflictDetected(false)
-    try {
-      const body = task.updated_at ? { ...payload, expected_updated_at: task.updated_at } : payload
-      const res = await updateTask(task.id, body)
-      setTask(res.data.data)
-      if (onMutated) onMutated()
-    } catch (err) {
-      if (err.response?.status === 409) {
-        setConflictDetected(true)
-        setError(err.response?.data?.message || "Tugas ini baru saja diperbarui oleh anggota lain.")
-      } else {
-        setError(
-          err.response?.data?.errors?.status?.[0] ||
-            err.response?.data?.message ||
-            "Gagal memperbarui tugas."
-        )
+    // Optimistic update agar UI langsung responsif dan mencegah klik ganda
+    setTask((curr) => (curr ? { ...curr, ...payload } : curr))
+
+    const runPromise = (async () => {
+      try {
+        const body = prevTask.updated_at ? { ...payload, expected_updated_at: prevTask.updated_at } : payload
+        const res = await updateTask(prevTask.id, body)
+        setTask(res.data.data)
+        if (onMutated) onMutated()
+      } catch (err) {
+        setTask(prevTask)
+        if (err.response?.status === 409) {
+          setConflictDetected(true)
+          setError(err.response?.data?.message || "Tugas ini baru saja diperbarui oleh anggota lain.")
+        } else {
+          setError(
+            err.response?.data?.errors?.status?.[0] ||
+              err.response?.data?.message ||
+              "Gagal memperbarui tugas."
+          )
+        }
+      } finally {
+        setSavingField(false)
       }
-    } finally {
-      setSavingField(false)
+    })()
+
+    inFlightPatchRef.current = runPromise
+    await runPromise
+    if (inFlightPatchRef.current === runPromise) {
+      inFlightPatchRef.current = null
     }
   }
 
@@ -708,11 +747,12 @@ export default function TaskDrawer({
                 {task.parent && (
                   <button
                     type="button"
-                    onClick={() => onSelectTask && onSelectTask(task.parent)}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6d6e6f] hover:text-[#4573d2]"
+                    disabled={savingField}
+                    onClick={() => navigateToRelatedTask(task.parent)}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5A6863] hover:text-[#1F4D3A] disabled:opacity-50"
                   >
                     <Share2 className="w-3.5 h-3.5" />
-                    <span>{task.parent.title}</span>
+                    <span>{savingField ? "Menyimpan perubahan..." : task.parent.title}</span>
                   </button>
                 )}
 
@@ -734,33 +774,78 @@ export default function TaskDrawer({
                   className="w-full text-xl font-semibold text-[#1e1f21] bg-transparent border border-transparent hover:border-[#edeae9] focus:border-[#4573d2] focus:bg-white rounded-md px-2 py-1 -mx-2 focus:outline-none"
                 />
 
-                {/* Asana Two-Column Properties Grid */}
-                <div className="space-y-2.5 text-[13px]">
+                {/* Asana Two-Column Properties Grid dengan garis pemisah tipis per baris */}
+                <div className="divide-y divide-[#EFECE3] border-y border-[#EFECE3] text-[13px]">
+                  {/* Status Tugas / Subtask */}
+                  <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                    <span className="col-span-4 text-xs text-[#5A6863] flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Status
+                    </span>
+                    <div className="col-span-8 flex flex-wrap items-center gap-2">
+                      <SelaSelect
+                        ariaLabel="Status tugas"
+                        size="sm"
+                        className="min-w-[180px]"
+                        value={task.status || "not_started"}
+                        disabled={!canModify || savingField}
+                        searchable={false}
+                        onChange={(val) => {
+                          if (val !== task.status) patchTask({ status: val })
+                        }}
+                        options={[
+                          { value: "not_started", label: "Belum Dimulai", dotColor: "#8b8c8e" },
+                          { value: "in_progress", label: "Sedang Dikerjakan", dotColor: "#4573d2" },
+                          {
+                            value: "completed",
+                            label: "Selesai",
+                            dotColor: "#1F4D3A",
+                            disabled: task.requires_approval && !canApprove && task.status !== "completed",
+                            hint: task.requires_approval && !canApprove && task.status !== "completed" ? "Gunakan tombol Ajukan Review" : undefined,
+                          },
+                          { value: "cancelled", label: "Dibatalkan", dotColor: "#D97A4A" },
+                        ]}
+                      />
+                      {savingField && (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[#5A6863]">
+                          <Loader2 className="w-3 h-3 animate-spin" /> Menyimpan...
+                        </span>
+                      )}
+                      {!savingField && task.status === "in_progress" && (
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#EEF4FE] text-[#1F468E]">
+                          Aktif dikerjakan
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
                   {/* PIC (Assignee) */}
-                  <div className="grid grid-cols-12 items-center gap-2">
-                    <span className="col-span-4 text-xs text-[#6d6e6f] flex items-center gap-1.5">
+                  <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                    <span className="col-span-4 text-xs text-[#5A6863] flex items-center gap-1.5">
                       <UserCheck className="w-3.5 h-3.5" /> Penanggung Jawab
                     </span>
                     <div className="col-span-8">
-                      <select
-                        value={task.assignee_id || ""}
-                        disabled={!canModify}
-                        onChange={(e) => patchTask({ assignee_id: e.target.value ? Number(e.target.value) : null })}
-                        className="w-full px-2.5 py-1.5 rounded-md border border-transparent hover:border-[#e5e2e1] focus:border-[#4573d2] bg-white text-[13px] text-[#1e1f21] font-medium focus:outline-none"
-                      >
-                        <option value="">Belum ditugaskan</option>
-                        {users.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.name} {u.division ? `(${u.division})` : ""}
-                          </option>
-                        ))}
-                      </select>
+                      <SelaSelect
+                        ariaLabel="Penanggung Jawab"
+                        size="sm"
+                        className="w-full"
+                        value={task.assignee_id ? String(task.assignee_id) : ""}
+                        disabled={!canModify || savingField}
+                        onChange={(val) => patchTask({ assignee_id: val ? Number(val) : null })}
+                        options={[
+                          { value: "", label: "Belum ditugaskan" },
+                          ...users.map((u) => ({
+                            value: String(u.id),
+                            label: u.name,
+                            sublabel: u.division || u.jabatan || undefined,
+                          })),
+                        ]}
+                      />
                     </div>
                   </div>
 
                   {/* Tanggal Mulai */}
-                  <div className="grid grid-cols-12 items-center gap-2">
-                    <span className="col-span-4 text-xs text-[#6d6e6f] flex items-center gap-1.5">
+                  <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                    <span className="col-span-4 text-xs text-[#5A6863] flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5" /> Tanggal Mulai
                       {!canManageSchedule && <Lock className="w-3 h-3 text-[#8b8c8e]" title="Dikunci oleh pembuat tugas" />}
                     </span>
@@ -772,14 +857,14 @@ export default function TaskDrawer({
                         onChange={(e) =>
                           patchTask({ start_date: e.target.value ? new Date(`${e.target.value}T08:00:00`).toISOString() : null })
                         }
-                        className="px-2.5 py-1.5 rounded-md border border-transparent hover:border-[#e5e2e1] focus:border-[#1F4D3A] bg-white text-[13px] text-[#1e1f21] focus:outline-none disabled:bg-[#F7F5EF] disabled:text-[#7B8984]"
+                        className="px-2.5 py-1.5 rounded-lg border border-[#E5E1D6] hover:border-[#1F4D3A]/60 focus:border-[#1F4D3A] bg-white text-xs text-[#202B28] focus:outline-none disabled:bg-[#F7F5EF] disabled:text-[#7B8984]"
                       />
                     </div>
                   </div>
 
                   {/* Tenggat */}
-                  <div className="grid grid-cols-12 items-center gap-2">
-                    <span className="col-span-4 text-xs text-[#6d6e6f] flex items-center gap-1.5">
+                  <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                    <span className="col-span-4 text-xs text-[#5A6863] flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5" /> Tenggat
                       {!canManageSchedule && <Lock className="w-3 h-3 text-[#8b8c8e]" title="Dikunci oleh pembuat tugas" />}
                     </span>
@@ -791,50 +876,57 @@ export default function TaskDrawer({
                         onChange={(e) =>
                           patchTask({ due_date: e.target.value ? new Date(`${e.target.value}T17:00:00`).toISOString() : null })
                         }
-                        className="px-2.5 py-1.5 rounded-md border border-transparent hover:border-[#e5e2e1] focus:border-[#1F4D3A] bg-white text-[13px] text-[#1e1f21] focus:outline-none disabled:bg-[#F7F5EF] disabled:text-[#7B8984]"
+                        className="px-2.5 py-1.5 rounded-lg border border-[#E5E1D6] hover:border-[#1F4D3A]/60 focus:border-[#1F4D3A] bg-white text-xs text-[#202B28] focus:outline-none disabled:bg-[#F7F5EF] disabled:text-[#7B8984]"
                       />
                     </div>
                   </div>
 
                   {/* Proyek */}
-                  <div className="grid grid-cols-12 items-center gap-2">
-                    <span className="col-span-4 text-xs text-[#6d6e6f] flex items-center gap-1.5">
+                  <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                    <span className="col-span-4 text-xs text-[#5A6863] flex items-center gap-1.5">
                       <FolderKanban className="w-3.5 h-3.5" /> Proyek
                     </span>
                     <div className="col-span-8">
-                      <select
-                        value={task.project_id || ""}
-                        disabled={!canModify}
-                        onChange={(e) => patchTask({ project_id: e.target.value ? Number(e.target.value) : null })}
-                        className="w-full px-2.5 py-1.5 rounded-md border border-transparent hover:border-[#e5e2e1] focus:border-[#1F4D3A] bg-white text-[13px] text-[#1e1f21] focus:outline-none"
-                      >
-                        <option value="">Tanpa Proyek</option>
-                        {projects.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
+                      <SelaSelect
+                        ariaLabel="Proyek"
+                        size="sm"
+                        className="w-full"
+                        value={task.project_id ? String(task.project_id) : ""}
+                        disabled={!canModify || savingField}
+                        onChange={(val) => patchTask({ project_id: val ? Number(val) : null })}
+                        options={[
+                          { value: "", label: "Tanpa Proyek" },
+                          ...projects.map((p) => ({
+                            value: String(p.id),
+                            label: p.name,
+                            dotColor: p.color || "#1F4D3A",
+                          })),
+                        ]}
+                      />
                     </div>
                   </div>
 
                   {/* Prioritas & Bobot Tugas */}
-                  <div className="grid grid-cols-12 items-center gap-2">
-                    <span className="col-span-4 text-xs text-[#6d6e6f] flex items-center gap-1.5">
+                  <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                    <span className="col-span-4 text-xs text-[#5A6863] flex items-center gap-1.5">
                       <Zap className="w-3.5 h-3.5" /> Prioritas & Bobot
                     </span>
-                    <div className="col-span-8 flex flex-wrap items-center gap-3">
-                      <select
+                    <div className="col-span-8 flex flex-wrap items-center gap-2.5">
+                      <SelaSelect
+                        ariaLabel="Prioritas"
+                        size="sm"
+                        className="min-w-[116px]"
                         value={task.priority || "medium"}
-                        disabled={!canModify}
-                        onChange={(e) => patchTask({ priority: e.target.value })}
-                        className="px-2.5 py-1.5 rounded-md border border-[#edeae9] bg-white text-xs font-medium text-[#1e1f21] focus:border-[#1F4D3A] focus:outline-none"
-                      >
-                        <option value="low">Rendah</option>
-                        <option value="medium">Sedang</option>
-                        <option value="high">Tinggi</option>
-                      </select>
-                      <div className="flex items-center gap-1.5 text-xs text-[#6d6e6f]">
+                        disabled={!canModify || savingField}
+                        searchable={false}
+                        onChange={(val) => patchTask({ priority: val })}
+                        options={[
+                          { value: "low", label: "Rendah", dotColor: "#A7C4B2" },
+                          { value: "medium", label: "Sedang", dotColor: "#7DA6F7" },
+                          { value: "high", label: "Tinggi", dotColor: "#D97A4A" },
+                        ]}
+                      />
+                      <div className="flex items-center gap-1.5 text-xs text-[#5A6863]">
                         <Target className="w-3.5 h-3.5" />
                         <input
                           type="number"
@@ -858,8 +950,8 @@ export default function TaskDrawer({
                   </div>
 
                   {/* Wajib Review & Milestone */}
-                  <div className="grid grid-cols-12 items-center gap-2">
-                    <span className="col-span-4 text-xs text-[#6d6e6f] flex items-center gap-1.5">
+                  <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                    <span className="col-span-4 text-xs text-[#5A6863] flex items-center gap-1.5">
                       <ShieldCheck className="w-3.5 h-3.5" /> Persetujuan
                     </span>
                     <div className="col-span-8 flex flex-wrap items-center gap-4">
@@ -888,22 +980,26 @@ export default function TaskDrawer({
                   </div>
 
                   {/* Pengulangan (Recurring) */}
-                  <div className="grid grid-cols-12 items-center gap-2">
-                    <span className="col-span-4 text-xs text-[#6d6e6f] flex items-center gap-1.5">
+                  <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                    <span className="col-span-4 text-xs text-[#5A6863] flex items-center gap-1.5">
                       <Repeat className="w-3.5 h-3.5" /> Pengulangan
                     </span>
-                    <div className="col-span-8 flex items-center gap-2">
-                      <select
+                    <div className="col-span-8 flex flex-wrap items-center gap-2">
+                      <SelaSelect
+                        ariaLabel="Pengulangan"
+                        size="sm"
+                        className="min-w-[150px]"
                         value={task.recurrence_type || "none"}
-                        disabled={!canModify}
-                        onChange={(e) => patchTask({ recurrence_type: e.target.value })}
-                        className="px-2.5 py-1 rounded-md border border-[#edeae9] bg-white text-xs text-[#202B28] focus:border-[#1F4D3A] focus:outline-none"
-                      >
-                        <option value="none">Tidak berulang</option>
-                        <option value="daily">Harian</option>
-                        <option value="weekly">Mingguan</option>
-                        <option value="monthly">Bulanan</option>
-                      </select>
+                        disabled={!canModify || savingField}
+                        searchable={false}
+                        onChange={(val) => patchTask({ recurrence_type: val })}
+                        options={[
+                          { value: "none", label: "Tidak berulang" },
+                          { value: "daily", label: "Harian" },
+                          { value: "weekly", label: "Mingguan" },
+                          { value: "monthly", label: "Bulanan" },
+                        ]}
+                      />
                       {task.recurrence_type && task.recurrence_type !== "none" && (
                         <span className="text-[11px] text-[#5A6863]">
                           (otomatis buat jadwal baru saat selesai)
@@ -914,30 +1010,30 @@ export default function TaskDrawer({
 
                   {/* Custom Fields Proyek (Dinamis) */}
                   {activeCustomFields.length > 0 && (
-                    <div className="pt-2 mt-1 border-t border-[#EFECE3] space-y-2">
+                    <div className="py-2.5 space-y-2">
                       <span className="text-[11px] font-semibold text-[#1F4D3A] flex items-center gap-1.5">
                         <SlidersHorizontal className="w-3 h-3" /> Kolom Data Khusus
                       </span>
                       {activeCustomFields.map((cf) => (
                         <div key={cf.id} className="grid grid-cols-12 items-center gap-2">
-                          <span className="col-span-4 text-xs text-[#6d6e6f] truncate" title={cf.name}>
+                          <span className="col-span-4 text-xs text-[#5A6863] truncate" title={cf.name}>
                             {cf.name}
                           </span>
                           <div className="col-span-8">
                             {cf.field_type === "select" ? (
-                              <select
+                              <SelaSelect
+                                ariaLabel={cf.name}
+                                size="sm"
+                                className="w-full"
                                 value={cfValueMap[cf.id] ?? ""}
                                 disabled={!canModify}
-                                onChange={(e) => handleSaveCustomField(cf.id, e.target.value)}
-                                className="w-full px-2.5 py-1 rounded-md border border-[#edeae9] bg-white text-xs text-[#202B28] focus:border-[#1F4D3A] focus:outline-none"
-                              >
-                                <option value="">-</option>
-                                {(cf.options || []).map((opt) => (
-                                  <option key={opt} value={opt}>
-                                    {opt}
-                                  </option>
-                                ))}
-                              </select>
+                                searchable={false}
+                                onChange={(val) => handleSaveCustomField(cf.id, val)}
+                                options={[
+                                  { value: "", label: "-" },
+                                  ...(cf.options || []).map((opt) => ({ value: opt, label: opt })),
+                                ]}
+                              />
                             ) : (
                               <input
                                 key={`dcf-${task.id}-${cf.id}-${cfValueMap[cf.id] ?? ""}`}
@@ -946,7 +1042,7 @@ export default function TaskDrawer({
                                 disabled={!canModify}
                                 onBlur={(e) => handleSaveCustomField(cf.id, e.target.value)}
                                 placeholder={`Isi ${cf.name}...`}
-                                className="w-full px-2.5 py-1 rounded-md border border-[#edeae9] bg-white text-xs text-[#202B28] focus:border-[#1F4D3A] focus:outline-none"
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-[#E5E1D6] bg-white text-xs text-[#202B28] focus:border-[#1F4D3A] focus:outline-none"
                               />
                             )}
                           </div>
@@ -956,36 +1052,40 @@ export default function TaskDrawer({
                   )}
 
                   {/* Label / Tag */}
-                  <div className="grid grid-cols-12 items-start gap-2 pt-1">
-                    <span className="col-span-4 text-xs text-[#6d6e6f] flex items-center gap-1.5 pt-1">
+                  <div className="grid grid-cols-12 items-start gap-2 py-2.5">
+                    <span className="col-span-4 text-xs text-[#5A6863] flex items-center gap-1.5 pt-0.5">
                       <Tag className="w-3.5 h-3.5" /> Label
                     </span>
                     <div className="col-span-8 flex flex-wrap gap-1.5">
-                      {labels.map((lbl) => {
-                        const active = (task.labels || []).some((l) => l.id === lbl.id)
-                        return (
-                          <button
-                            key={lbl.id}
-                            type="button"
-                            disabled={!canModify}
-                            onClick={() => handleToggleLabel(lbl.id)}
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors ${
-                              active
-                                ? "text-white border-transparent"
-                                : "bg-white text-[#6d6e6f] border-[#e5e2e1] hover:bg-[#f5f3f3]"
-                            }`}
-                            style={active ? { backgroundColor: lbl.color } : undefined}
-                          >
-                            {lbl.name}
-                          </button>
-                        )
-                      })}
+                      {labels.length > 0 ? (
+                        labels.map((lbl) => {
+                          const active = (task.labels || []).some((l) => l.id === lbl.id)
+                          return (
+                            <button
+                              key={lbl.id}
+                              type="button"
+                              disabled={!canModify}
+                              onClick={() => handleToggleLabel(lbl.id)}
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors ${
+                                active
+                                  ? "text-white border-transparent"
+                                  : "bg-white text-[#6d6e6f] border-[#e5e2e1] hover:bg-[#f5f3f3]"
+                              }`}
+                              style={active ? { backgroundColor: lbl.color } : undefined}
+                            >
+                              {lbl.name}
+                            </button>
+                          )
+                        })
+                      ) : (
+                        <span className="text-xs text-[#8b8c8e] italic">Belum ada label</span>
+                      )}
                     </div>
                   </div>
 
                   {/* Kolaborator / Watchers */}
-                  <div className="grid grid-cols-12 items-center gap-2 pt-1">
-                    <span className="col-span-4 text-xs text-[#6d6e6f] flex items-center gap-1.5">
+                  <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                    <span className="col-span-4 text-xs text-[#5A6863] flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5" /> Kolaborator
                     </span>
                     <div className="col-span-8 flex items-center flex-wrap gap-1.5">
@@ -1075,9 +1175,9 @@ export default function TaskDrawer({
                             </button>
                             <button
                               type="button"
-                              onClick={() => onSelectTask && onSelectTask(child)}
+                              onClick={() => navigateToRelatedTask(child)}
                               className={`flex-1 text-left text-[13px] truncate ${
-                                done ? "line-through text-[#8b8c8e]" : "text-[#1e1f21] hover:text-[#4573d2]"
+                                done ? "line-through text-[#8b8c8e]" : "text-[#1e1f21] hover:text-[#1F4D3A]"
                               }`}
                             >
                               {child.title}
@@ -1176,19 +1276,18 @@ export default function TaskDrawer({
 
                   {canModify && depCandidates.length > 0 && (
                     <div className="flex items-center gap-2 pt-1">
-                      <select
+                      <SelaSelect
+                        ariaLabel="Pilih tugas pendahulu"
+                        size="sm"
+                        className="flex-1"
                         value={selectedDepId}
-                        onChange={(e) => setSelectedDepId(e.target.value)}
-                        aria-label="Pilih tugas pendahulu"
-                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#E5E1D6] bg-white text-xs text-[#202B28]"
-                      >
-                        <option value="">Tambah syarat tugas pendahulu...</option>
-                        {depCandidates.map((cand) => (
-                          <option key={cand.id} value={cand.id}>
-                            {cand.title}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="Tambah syarat tugas pendahulu..."
+                        onChange={(val) => setSelectedDepId(val)}
+                        options={depCandidates.map((cand) => ({
+                          value: String(cand.id),
+                          label: cand.title,
+                        }))}
+                      />
                       <button
                         type="button"
                         disabled={!selectedDepId || depBusy}

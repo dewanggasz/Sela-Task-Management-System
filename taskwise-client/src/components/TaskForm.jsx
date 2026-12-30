@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react"
 import CollaboratorInput from "./CollaboratorInput"
 import TaskRichEditor from "./TaskRichEditor"
+import SelaSelect from "./SelaSelect"
 import {
   getTasks,
   uploadAttachment,
@@ -676,20 +677,22 @@ export default function TaskForm({
             </button>
           </div>
           <div className="flex items-center gap-2">
-            <select
+            <SelaSelect
               id="task-template-select"
+              ariaLabel="Mulai dari Template Tugas"
+              size="sm"
+              className="flex-1"
               value={selectedTemplateId}
-              onChange={(e) => handleApplyTemplate(e.target.value)}
-              className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#CFC9BA] bg-white text-xs text-[#202B28] focus:outline-none focus:border-[#1F4D3A]"
-            >
-              <option value="">-- Tulis manual dari awal --</option>
-              {templates.map((tpl) => (
-                <option key={tpl.id} value={tpl.id}>
-                  {tpl.name}
-                  {tpl.default_subtasks?.length ? ` (${tpl.default_subtasks.length} subtask)` : ""}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => handleApplyTemplate(val)}
+              options={[
+                { value: "", label: "Tulis manual dari awal" },
+                ...templates.map((tpl) => ({
+                  value: String(tpl.id),
+                  label: tpl.name,
+                  sublabel: tpl.default_subtasks?.length ? `${tpl.default_subtasks.length} subtask standar` : undefined,
+                })),
+              ]}
+            />
             {activeTemplateObj && (activeTemplateObj.user_id === currentUser?.id || currentUser?.role === "admin") && (
               <button
                 type="button"
@@ -751,19 +754,21 @@ export default function TaskForm({
           <label htmlFor="task-project" className="block text-xs font-medium text-[#1e1f21] mb-1 flex items-center gap-1.5">
             <FolderKanban className="w-3.5 h-3.5 text-[#6d6e6f]" /> Proyek / Board
           </label>
-          <select
+          <SelaSelect
             id="task-project"
+            ariaLabel="Proyek / Board"
+            className="w-full"
             value={projectId}
-            onChange={(e) => handleProjectChange(e.target.value)}
-            className={inputCls}
-          >
-            <option value="">Tanpa Proyek</option>
-            {projects.map((proj) => (
-              <option key={proj.id} value={proj.id}>
-                {proj.name}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => handleProjectChange(val)}
+            options={[
+              { value: "", label: "Tanpa Proyek" },
+              ...projects.map((proj) => ({
+                value: String(proj.id),
+                label: proj.name,
+                dotColor: proj.color || "#1F4D3A",
+              })),
+            ]}
+          />
         </div>
 
         {projectColumns.length > 0 ? (
@@ -771,36 +776,46 @@ export default function TaskForm({
             <label htmlFor="task-column" className="block text-xs font-medium text-[#1e1f21] mb-1">
               Bagian / Kolom Board
             </label>
-            <select
+            <SelaSelect
               id="task-column"
+              ariaLabel="Bagian / Kolom Board"
+              className="w-full"
+              searchable={false}
               value={columnId}
-              onChange={(e) => {
-                const cid = e.target.value
+              onChange={(cid) => {
                 setColumnId(cid)
                 const col = projectColumns.find((c) => String(c.id) === String(cid))
                 if (col) setStatus(col.status_mapping)
               }}
-              className={inputCls}
-            >
-              <option value="">Otomatis sesuai status</option>
-              {projectColumns.map((col) => (
-                <option key={col.id} value={col.id}>
-                  {col.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: "Otomatis sesuai status" },
+                ...projectColumns.map((col) => ({
+                  value: String(col.id),
+                  label: col.name,
+                  dotColor: col.color || "#1F4D3A",
+                })),
+              ]}
+            />
           </div>
         ) : (
           <div>
             <label htmlFor="task-status" className="block text-xs font-medium text-[#1e1f21] mb-1">
               Status
             </label>
-            <select id="task-status" value={status} onChange={(e) => setStatus(e.target.value)} className={inputCls}>
-              <option value="not_started">Belum Dimulai</option>
-              <option value="in_progress">Dikerjakan</option>
-              <option value="completed">Selesai</option>
-              <option value="cancelled">Dibatalkan</option>
-            </select>
+            <SelaSelect
+              id="task-status"
+              ariaLabel="Status"
+              className="w-full"
+              searchable={false}
+              value={status}
+              onChange={(val) => setStatus(val)}
+              options={[
+                { value: "not_started", label: "Belum Dimulai", dotColor: "#8b8c8e" },
+                { value: "in_progress", label: "Sedang Dikerjakan", dotColor: "#4573d2" },
+                { value: "completed", label: "Selesai", dotColor: "#1F4D3A", disabled: !task && requiresApproval },
+                { value: "cancelled", label: "Dibatalkan", dotColor: "#D97A4A" },
+              ]}
+            />
           </div>
         )}
       </div>
@@ -810,55 +825,73 @@ export default function TaskForm({
           <label htmlFor="task-assignee" className="block text-xs font-medium text-[#1e1f21] mb-1 flex items-center gap-1.5">
             <UserCheck className="w-3.5 h-3.5 text-[#6d6e6f]" /> Penanggung Jawab (PIC)
           </label>
-          <select id="task-assignee" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className={inputCls}>
-            <option value="">Belum ditetapkan</option>
-            {projectMemberUsers.length > 0 ? (
-              <>
-                <optgroup label={`Anggota ${selectedProject?.name || "Proyek"}`}>
-                  {projectMemberUsers.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} {u.division ? `(${u.division})` : ""}
-                    </option>
-                  ))}
-                </optgroup>
-                {otherUsers.length > 0 && (
-                  <optgroup label="Anggota Tim Lainnya">
-                    {otherUsers.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name} {u.division ? `(${u.division})` : ""}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </>
-            ) : (
-              users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name} {u.division ? `(${u.division})` : ""}
-                </option>
-              ))
-            )}
-          </select>
+          <SelaSelect
+            id="task-assignee"
+            ariaLabel="Penanggung Jawab (PIC)"
+            className="w-full"
+            value={assigneeId}
+            onChange={(val) => setAssigneeId(val)}
+            groups={
+              projectMemberUsers.length > 0
+                ? [
+                    { label: "Umum", options: [{ value: "", label: "Belum ditetapkan" }] },
+                    {
+                      label: `Anggota ${selectedProject?.name || "Proyek"}`,
+                      options: projectMemberUsers.map((u) => ({
+                        value: String(u.id),
+                        label: u.name,
+                        sublabel: u.division || u.jabatan || undefined,
+                      })),
+                    },
+                    ...(otherUsers.length > 0
+                      ? [
+                          {
+                            label: "Anggota Tim Lainnya",
+                            options: otherUsers.map((u) => ({
+                              value: String(u.id),
+                              label: u.name,
+                              sublabel: u.division || u.jabatan || undefined,
+                            })),
+                          },
+                        ]
+                      : []),
+                  ]
+                : null
+            }
+            options={
+              projectMemberUsers.length === 0
+                ? [
+                    { value: "", label: "Belum ditetapkan" },
+                    ...users.map((u) => ({
+                      value: String(u.id),
+                      label: u.name,
+                      sublabel: u.division || u.jabatan || undefined,
+                    })),
+                  ]
+                : []
+            }
+          />
         </div>
 
         <div>
           <label htmlFor="task-parent" className="block text-xs font-medium text-[#1e1f21] mb-1 flex items-center gap-1.5">
             <Share2 className="w-3.5 h-3.5 text-[#6d6e6f]" /> Induk Tugas (Opsional)
           </label>
-          <select
+          <SelaSelect
             id="task-parent"
-            value={parentTaskId}
-            onChange={(e) => setParentTaskId(e.target.value)}
+            ariaLabel="Induk Tugas"
+            className="w-full"
             disabled={loadingParents}
-            className={inputCls}
-          >
-            <option value="">(Tugas Utama)</option>
-            {filteredParents.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
+            value={parentTaskId}
+            onChange={(val) => setParentTaskId(val)}
+            options={[
+              { value: "", label: "(Tugas Utama)" },
+              ...filteredParents.map((p) => ({
+                value: String(p.id),
+                label: p.title,
+              })),
+            ]}
+          />
         </div>
       </div>
 
@@ -867,11 +900,19 @@ export default function TaskForm({
           <label htmlFor="task-priority" className="block text-xs font-medium text-[#1e1f21] mb-1 flex items-center gap-1.5">
             <Zap className="w-3.5 h-3.5 text-[#6d6e6f]" /> Prioritas
           </label>
-          <select id="task-priority" value={priority} onChange={(e) => setPriority(e.target.value)} className={inputCls}>
-            <option value="low">Rendah</option>
-            <option value="medium">Sedang</option>
-            <option value="high">Tinggi</option>
-          </select>
+          <SelaSelect
+            id="task-priority"
+            ariaLabel="Prioritas"
+            className="w-full"
+            searchable={false}
+            value={priority}
+            onChange={(val) => setPriority(val)}
+            options={[
+              { value: "low", label: "Rendah", dotColor: "#A7C4B2" },
+              { value: "medium", label: "Sedang", dotColor: "#7DA6F7" },
+              { value: "high", label: "Tinggi", dotColor: "#D97A4A" },
+            ]}
+          />
         </div>
 
         <div>
@@ -984,17 +1025,21 @@ export default function TaskForm({
             <label htmlFor="task-recurrence" className="block text-[11px] font-semibold text-[#202B28] mb-1 flex items-center gap-1">
               <Repeat className="w-3 h-3 text-[#1F4D3A]" /> Pengulangan Tugas
             </label>
-            <select
+            <SelaSelect
               id="task-recurrence"
+              ariaLabel="Pengulangan Tugas"
+              size="sm"
+              className="w-full"
+              searchable={false}
               value={recurrenceType}
-              onChange={(e) => setRecurrenceType(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-lg border border-[#CFC9BA] bg-white text-xs text-[#202B28]"
-            >
-              <option value="none">Tidak berulang</option>
-              <option value="daily">Harian</option>
-              <option value="weekly">Mingguan</option>
-              <option value="monthly">Bulanan</option>
-            </select>
+              onChange={(val) => setRecurrenceType(val)}
+              options={[
+                { value: "none", label: "Tidak berulang" },
+                { value: "daily", label: "Harian" },
+                { value: "weekly", label: "Mingguan" },
+                { value: "monthly", label: "Bulanan" },
+              ]}
+            />
           </div>
           {recurrenceType !== "none" && (
             <>
@@ -1140,19 +1185,21 @@ export default function TaskForm({
               placeholder="Ketik poin subtask lalu tekan Enter..."
               className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#CFC9BA] bg-white text-xs text-[#202B28]"
             />
-            <select
-              aria-label="PIC Subtask"
+            <SelaSelect
+              ariaLabel="PIC Subtask"
+              size="sm"
+              className="sm:w-48"
               value={newSubtaskAssignee}
-              onChange={(e) => setNewSubtaskAssignee(e.target.value)}
-              className="sm:w-44 px-2 py-1.5 rounded-lg border border-[#CFC9BA] bg-white text-xs text-[#202B28]"
-            >
-              <option value="">PIC sama dgn induk</option>
-              {(projectMemberUsers.length > 0 ? projectMemberUsers : users).map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setNewSubtaskAssignee(val)}
+              options={[
+                { value: "", label: "PIC sama dgn induk" },
+                ...(projectMemberUsers.length > 0 ? projectMemberUsers : users).map((u) => ({
+                  value: String(u.id),
+                  label: u.name,
+                  sublabel: u.division || undefined,
+                })),
+              ]}
+            />
             <button
               type="button"
               onClick={handleAddInitialSubtask}
@@ -1195,25 +1242,23 @@ export default function TaskForm({
               })}
             </div>
           )}
-          <select
+          <SelaSelect
             id="task-dep-picker"
-            defaultValue=""
-            onChange={(e) => {
-              const id = Number(e.target.value)
+            ariaLabel="Tugas Prasyarat"
+            className="w-full"
+            value=""
+            placeholder="+ Pilih tugas yang harus selesai terlebih dahulu..."
+            onChange={(val) => {
+              const id = Number(val)
               if (id && !selectedDependencyIds.includes(id)) {
                 setSelectedDependencyIds((prev) => [...prev, id])
               }
-              e.target.value = ""
             }}
-            className={inputCls}
-          >
-            <option value="">+ Pilih tugas yang harus selesai terlebih dahulu...</option>
-            {filteredDepCandidates.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
+            options={filteredDepCandidates.map((p) => ({
+              value: String(p.id),
+              label: p.title,
+            }))}
+          />
         </div>
       )}
 

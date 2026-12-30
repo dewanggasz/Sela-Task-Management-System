@@ -46,6 +46,7 @@ import TaskDrawer from "../components/TaskDrawer"
 import TaskCalendarView from "../components/TaskCalendarView"
 import TaskTimelineView from "../components/TaskTimelineView"
 import SelaLoader from "../components/SelaLoader"
+import SelaSelect from "../components/SelaSelect"
 import {
   Plus,
   ChevronDown,
@@ -1341,72 +1342,72 @@ export default function TasksPage({
 
         <div className="flex flex-wrap items-center gap-1.5">
           {(currentUser?.role === "admin" || currentUser?.role === "semi_admin") && workspaceMode !== "myTasks" && (
-            <select
-              aria-label="Filter PIC / Pengguna"
+            <SelaSelect
+              ariaLabel="Filter PIC / Pengguna"
+              size="sm"
+              className="min-w-[130px]"
               value={selectedUserId}
-              onChange={(e) => setSelectedUserId(e.target.value)}
-              className="px-2 py-1 rounded-md border border-[#e5e2e1] bg-white text-xs text-[#1e1f21]"
-            >
-              <option value="all">Semua PIC</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setSelectedUserId(val)}
+              options={[
+                { value: "all", label: "Semua PIC" },
+                ...users.map((u) => ({ value: String(u.id), label: u.name, sublabel: u.division || undefined })),
+              ]}
+            />
           )}
 
-          <select
-            aria-label="Filter Prioritas"
+          <SelaSelect
+            ariaLabel="Filter Prioritas"
+            size="sm"
+            className="min-w-[110px]"
+            searchable={false}
             value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-            className="px-2 py-1 rounded-md border border-[#e5e2e1] bg-white text-xs text-[#1e1f21]"
-          >
-            <option value="all">Prioritas</option>
-            <option value="high">Tinggi</option>
-            <option value="medium">Sedang</option>
-            <option value="low">Rendah</option>
-          </select>
+            onChange={(val) => setPriorityFilter(val)}
+            options={[
+              { value: "all", label: "Prioritas" },
+              { value: "high", label: "Tinggi", dotColor: "#D97A4A" },
+              { value: "medium", label: "Sedang", dotColor: "#7DA6F7" },
+              { value: "low", label: "Rendah", dotColor: "#A7C4B2" },
+            ]}
+          />
 
-          <select
-            aria-label="Filter Divisi"
+          <SelaSelect
+            ariaLabel="Filter Divisi"
+            size="sm"
+            className="min-w-[115px]"
             value={divisionFilter}
-            onChange={(e) => setDivisionFilter(e.target.value)}
-            className="px-2 py-1 rounded-md border border-[#e5e2e1] bg-white text-xs text-[#1e1f21]"
-          >
-            <option value="all">Divisi</option>
-            {divisions.map((div) => (
-              <option key={div} value={div}>
-                {div}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setDivisionFilter(val)}
+            options={[
+              { value: "all", label: "Divisi" },
+              ...divisions.map((div) => ({ value: div, label: div })),
+            ]}
+          />
 
-          <select
-            aria-label="Filter Label"
+          <SelaSelect
+            ariaLabel="Filter Label"
+            size="sm"
+            className="min-w-[105px]"
             value={labelFilter}
-            onChange={(e) => setLabelFilter(e.target.value)}
-            className="px-2 py-1 rounded-md border border-[#e5e2e1] bg-white text-xs text-[#1e1f21]"
-          >
-            <option value="all">Label</option>
-            {labels.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setLabelFilter(val)}
+            options={[
+              { value: "all", label: "Label" },
+              ...labels.map((l) => ({ value: String(l.id), label: l.name, dotColor: l.color })),
+            ]}
+          />
 
-          <select
-            aria-label="Filter Status Review"
+          <SelaSelect
+            ariaLabel="Filter Status Review"
+            size="sm"
+            className="min-w-[132px]"
+            searchable={false}
             value={reviewFilter}
-            onChange={(e) => setReviewFilter(e.target.value)}
-            className="px-2 py-1 rounded-md border border-[#e5e2e1] bg-white text-xs text-[#1e1f21]"
-          >
-            <option value="all">Status Review</option>
-            <option value="pending_review">Menunggu Review</option>
-            <option value="changes_requested">Perlu Revisi</option>
-            <option value="approved">Disetujui</option>
-          </select>
+            onChange={(val) => setReviewFilter(val)}
+            options={[
+              { value: "all", label: "Status Review" },
+              { value: "pending_review", label: "Menunggu Review", dotColor: "#7DA6F7" },
+              { value: "changes_requested", label: "Perlu Revisi", dotColor: "#F7B896" },
+              { value: "approved", label: "Disetujui", dotColor: "#1F4D3A" },
+            ]}
+          />
 
           <button
             type="button"

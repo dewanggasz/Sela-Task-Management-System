@@ -142,9 +142,14 @@ class TaskPolicy
 
     /**
      * Hak untuk menyetujui atau meminta revisi hasil kerja (Approval).
+     * Anti Self-Approval: PIC (non-Admin) tidak boleh menyetujui tugas yang dikerjakannya sendiri.
      */
     public function approve(User $user, Task $task): bool
     {
+        if ($task->assignee_id && (int) $user->id === (int) $task->assignee_id) {
+            return false;
+        }
+
         if ($this->manageSchedule($user, $task)) {
             return true;
         }

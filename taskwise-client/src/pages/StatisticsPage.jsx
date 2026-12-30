@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react"
 import gsap from "gsap"
 import SelaLoader from "../components/SelaLoader"
+import SelaSelect from "../components/SelaSelect"
 import { getStatistics, getUsers, exportKpiCsv } from "../services/api"
 import { hasPermission } from "../utils/userPreferences"
 import { CheckCircle2, PlayCircle, PlusCircle, AlertTriangle, Users, Smile, Award, Download, Printer } from "lucide-react"
@@ -245,22 +246,21 @@ export default function StatisticsPage({ currentUser }) {
 
         <div className="flex flex-wrap items-center gap-2">
           {canViewAllUsers && (
-            <div className="relative flex items-center">
-              <Users className="w-3.5 h-3.5 text-[#6d6e6f] absolute left-2.5 pointer-events-none" />
-              <select
-                aria-label="Filter anggota tim"
-                value={selectedUserId}
-                onChange={(e) => setSelectedUserId(e.target.value)}
-                className="pl-8 pr-3 py-1.5 rounded-md border border-[#e5e2e1] bg-white text-xs font-medium text-[#1e1f21]"
-              >
-                <option value="">Seluruh Tim</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SelaSelect
+              ariaLabel="Filter anggota tim"
+              size="sm"
+              className="min-w-[185px]"
+              value={selectedUserId}
+              onChange={(val) => setSelectedUserId(val)}
+              options={[
+                { value: "", label: "Seluruh Tim" },
+                ...users.map((u) => ({
+                  value: String(u.id),
+                  label: u.name,
+                  sublabel: u.division || u.jabatan || undefined,
+                })),
+              ]}
+            />
           )}
 
           <div className="inline-flex bg-white border border-[#e5e2e1] rounded-md p-0.5 print:hidden">

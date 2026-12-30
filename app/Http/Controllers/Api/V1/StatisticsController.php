@@ -439,7 +439,6 @@ class StatisticsController extends Controller
         $usersQuery = User::select(['id', 'name', 'profile_photo_path', 'jabatan', 'division', 'role']);
 
         if ($canViewAll) {
-            $usersQuery->whereIn('role', ['employee', 'semi_admin']);
             if ($selectedUserId) {
                 $usersQuery->where('id', $selectedUserId);
             }
@@ -582,7 +581,14 @@ class StatisticsController extends Controller
             }
         }
 
-        return $users->map(function ($user) use ($buckets) {
+        return $users->filter(function ($user) use ($buckets, $selectedUserId, $canViewAll) {
+            // Tampilkan semua employee & semi_admin; untuk admin (misal Lead IT) tampilkan otomatis jika punya tugas terevaluasi / aktif
+            if (!$canViewAll || $selectedUserId || $user->role !== 'admin') {
+                return true;
+            }
+            $b = $buckets[$user->id];
+            return $b['evaluated_tasks'] > 0 || $b['completed_tasks'] > 0 || $b['active_on_track'] > 0;
+        })->map(function ($user) use ($buckets) {
             $b = $buckets[$user->id];
             $maxPossible = $b['max_possible_score'];
             $actual = $b['actual_score'];

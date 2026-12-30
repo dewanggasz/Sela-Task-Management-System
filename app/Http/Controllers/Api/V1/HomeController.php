@@ -104,6 +104,9 @@ class HomeController extends Controller
 
         if (!$user->isAdmin()) {
             $pendingApprovalBase->where(function ($q) use ($user) {
+                $q->whereNull('assignee_id')->orWhere('assignee_id', '!=', $user->id);
+            });
+            $pendingApprovalBase->where(function ($q) use ($user) {
                 $q->where('user_id', $user->id)
                   ->orWhereHas('project', fn($p) => $p->where('owner_id', $user->id))
                   ->orWhereHas('project.members', fn($m) => $m->where('users.id', $user->id)->whereIn('project_user.role', ['owner', 'admin']));

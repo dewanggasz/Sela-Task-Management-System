@@ -42,8 +42,13 @@ class TaskProgressService
             $newStatus = 'cancelled';
             $progressPercent = 0;
         } elseif ($allCompleted) {
-            $newStatus = 'completed';
             $progressPercent = 100;
+            // Jika tugas induk wajib review & belum disetujui, tahan di in_progress (100%) agar PIC/Lead mengajukan review dulu
+            if ($parentTask->requires_approval && $parentTask->review_status !== 'approved') {
+                $newStatus = 'in_progress';
+            } else {
+                $newStatus = 'completed';
+            }
         } elseif ($anyInProgress || $anyCompleted) {
             $newStatus = 'in_progress';
         } elseif ($parentTask->status === 'completed') {

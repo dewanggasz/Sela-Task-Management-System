@@ -210,8 +210,8 @@ class WorkspaceToolController extends Controller
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
-        if ($letterhead->user_id !== $user->id && !$user->isAdmin()) {
-            abort(403, 'Hanya pembuat kop atau Admin yang dapat menghapus template kop ini.');
+        if (!$user->hasPermission('tools.letterhead_manage') || ($letterhead->user_id !== $user->id && !$user->isAdmin())) {
+            abort(403, 'Anda tidak memiliki izin untuk menghapus template kop ini.');
         }
 
         foreach ([$letterhead->full_page_path, $letterhead->header_path, $letterhead->footer_path] as $path) {
@@ -344,6 +344,12 @@ class WorkspaceToolController extends Controller
 
     public function uploadMomEvidence(Request $request, MeetingNote $meetingNote, SecureUploadService $uploadService)
     {
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        if (!$meetingNote->is_shared && $meetingNote->user_id !== $user->id && !$user->isAdmin()) {
+            abort(403, 'Anda tidak memiliki akses ke dokumen MoM ini.');
+        }
+
         $request->validate([
             'image' => 'required|image|mimes:png,jpg,jpeg,webp|max:8192',
             'caption' => 'nullable|string|max:200',
@@ -371,6 +377,12 @@ class WorkspaceToolController extends Controller
 
     public function deleteMomEvidence(MeetingNote $meetingNote, string $evidenceId)
     {
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        if (!$meetingNote->is_shared && $meetingNote->user_id !== $user->id && !$user->isAdmin()) {
+            abort(403, 'Anda tidak memiliki akses ke dokumen MoM ini.');
+        }
+
         $images = $meetingNote->evidence_images ?? [];
         $remaining = [];
         foreach ($images as $img) {

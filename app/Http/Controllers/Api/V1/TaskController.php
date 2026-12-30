@@ -924,6 +924,8 @@ class TaskController extends Controller
         ]);
 
         $blockerId = (int) $validated['depends_on_task_id'];
+        $blocker = Task::findOrFail($blockerId);
+        $this->authorize('view', $blocker);
 
         // Cegah circular dependency (A -> B -> A)
         $visited = [$task->id];
@@ -945,11 +947,10 @@ class TaskController extends Controller
         }
 
         $task->dependencies()->syncWithoutDetaching([$blockerId]);
-        $blocker = Task::find($blockerId);
         TaskActivity::create([
             'task_id' => $task->id,
             'user_id' => Auth::id(),
-            'description' => "menambahkan prasyarat tugas: '{$blocker?->title}'",
+            'description' => "menambahkan prasyarat tugas: '{$blocker->title}'",
         ]);
 
         return new TaskResource($task->fresh()->load($this->detailRelations()));
@@ -1181,6 +1182,10 @@ class TaskController extends Controller
 
         if (!empty($validated['column_id'])) {
             $col = ProjectColumn::findOrFail($validated['column_id']);
+            if ($movedTask->project_id && (int) $col->project_id !== (int) $movedTask->project_id) {
+                abort(403, 'Kolom tujuan bukan bagian dari proyek tugas ini.');
+            }
+            $this->assertProjectAccess($actor, (int) $col->project_id);
             $targetStatus = $col->status_mapping;
             $targetColumnId = $col->id;
         } elseif (!empty($validated['status']) && $movedTask->project_id) {
@@ -1193,15 +1198,27 @@ class TaskController extends Controller
         }
 
         $wasCompleted = $movedTask->status === 'completed';
+        $orderedTasks = Task::whereIn('id', $validated['ordered_ids'])->get()->keyBy('id');
 
-        DB::transaction(function () use ($movedTask, $targetStatus, $targetColumnId, $validated) {
+        DB::transaction(function () use ($movedTask, $targetStatus, $targetColumnId, $validated, $orderedTasks, $actor) {
             $movedTask->update([
                 'status' => $targetStatus,
                 'column_id' => $targetColumnId,
             ]);
 
             foreach ($validated['ordered_ids'] as $index => $taskId) {
-                Task::where('id', $taskId)->update(['position' => $index]);
+                $targetTask = $orderedTasks->get((int) $taskId);
+                if (!$targetTask) {
+                    continue;
+                }
+                // Cegah IDOR reordering lintas proyek atau pada tugas tanpa hak update
+                if ((int) ($targetTask->project_id ?? 0) !== (int) ($movedTask->project_id ?? 0)) {
+                    continue;
+                }
+                if (!$actor->can('update', $targetTask)) {
+                    continue;
+                }
+                Task::where('id', $targetTask->id)->update(['position' => $index]);
             }
         });
 

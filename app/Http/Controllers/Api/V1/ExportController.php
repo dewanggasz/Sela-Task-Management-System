@@ -10,6 +10,20 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ExportController extends Controller
 {
+    /**
+     * Cegah CSV Formula Injection saat file dibuka di Microsoft Excel / LibreOffice.
+     */
+    private function safeCsvRow(array $row): array
+    {
+        return array_map(function ($value) {
+            $str = (string) ($value ?? '');
+            if ($str !== '' && preg_match('/^[=+\-@\t\r]/', $str) && !is_numeric($str)) {
+                return "'" . $str;
+            }
+            return $str;
+        }, $row);
+    }
+
     public function tasksCsv(Request $request): StreamedResponse
     {
         /** @var \App\Models\User $user */
@@ -141,7 +155,7 @@ class ExportController extends Controller
                     ->map(fn($v) => ($v->customField?->name ?? 'Field') . ': ' . $v->value)
                     ->implode(' | ');
 
-                fputcsv($handle, [
+                fputcsv($handle, $this->safeCsvRow([
                     $t->id,
                     $t->title,
                     $t->project?->name ?? 'Tanpa Proyek',
@@ -161,7 +175,7 @@ class ExportController extends Controller
                     $t->revision_count ?? 0,
                     $t->labels->pluck('name')->implode(', '),
                     $customSummary ?: '-',
-                ]);
+                ]));
             }
 
             fclose($handle);
@@ -210,7 +224,7 @@ class ExportController extends Controller
 
             foreach ($kpiRows as $row) {
                 $st = $row['stats'] ?? [];
-                fputcsv($handle, [
+                fputcsv($handle, $this->safeCsvRow([
                     $row['name'] ?? '-',
                     $row['jabatan'] ?? '-',
                     $row['division'] ?? '-',
@@ -226,7 +240,7 @@ class ExportController extends Controller
                     $st['actual_score'] ?? 0,
                     $st['max_possible_score'] ?? 0,
                     $row['efficiency_score'] !== null ? $row['efficiency_score'] : 'Belum Terevaluasi',
-                ]);
+                ]));
             }
 
             fclose($handle);

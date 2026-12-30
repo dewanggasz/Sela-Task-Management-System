@@ -85,7 +85,7 @@ class JournalController extends Controller
             'entry_date' => 'required|date_format:Y-m-d',
             'title'      => 'required|string|max:255',
             'color'      => 'required|string|in:default,red,blue,green,yellow,purple', // <-- Tambahkan ini
-            'content'    => 'required|string',
+            'content'    => 'required|string|max:20000',
         ]);
         // ▲▲▲ AKHIR DARI PERUBAHAN VALIDASI ▲▲▲
 
@@ -116,7 +116,7 @@ class JournalController extends Controller
         $validated = $request->validate([
             'title'   => 'required|string|max:255',
             'color'   => 'required|string|in:default,red,blue,green,yellow,purple',
-            'content' => 'required|string'
+            'content' => 'required|string|max:20000'
         ]);
         
         $note->update($validated);

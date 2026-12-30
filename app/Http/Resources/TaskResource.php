@@ -13,7 +13,7 @@ class TaskResource extends JsonResource
     {
         $authUser = $request->user();
         $canManageSchedule = $authUser ? $authUser->can('manageSchedule', $this->resource) : false;
-        $canApprove = $canManageSchedule;
+        $canApprove = $authUser ? $authUser->can('approve', $this->resource) : false;
 
         return [
             'id' => $this->id,

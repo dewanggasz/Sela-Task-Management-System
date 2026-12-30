@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, lazy, Suspense } from "react"
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react"
 import AsanaLayout from "./components/Layout"
 import SelaLoader from "./components/SelaLoader"
 import { getUser, logout, getProjects, getUsers, getUnreadNotificationCount } from "./services/api"
@@ -67,6 +67,7 @@ function App() {
     setToken(null)
     setCurrentUser(null)
     setProjects([])
+    projectsLoadedRef.current = false
   }, [])
 
   const handleLogout = useCallback(async () => {
@@ -114,29 +115,54 @@ function App() {
     fetchCurrentUser()
   }, [token, userRefetchTrigger, fetchCurrentUser])
 
+  const projectsLoadedRef = useRef(false)
+
   const fetchWorkspaceMeta = useCallback(async () => {
-    if (!currentUser) return
+    if (!currentUser?.id) return
     try {
       const [pRes, uRes, nRes] = await Promise.all([getProjects(), getUsers(), getUnreadNotificationCount()])
-      const projList = pRes.data.data || []
-      setProjects(projList)
+      setProjects(pRes.data.data || [])
       setUsers(uRes.data.data || [])
       setUnreadCount(nRes.data.unread_count || 0)
-      if (activePage === "project" && !projList.some((p) => String(p.id) === String(selectedProjectId))) {
-        if (projList[0]) {
-          setSelectedProjectId(String(projList[0].id))
-        } else {
-          setActivePage("home")
-        }
-      }
+      projectsLoadedRef.current = true
     } catch (err) {
       console.error("Gagal memuat workspace:", err)
     }
-  }, [currentUser, activePage, selectedProjectId])
+  }, [currentUser?.id])
+
+  // Refresh ringan hanya untuk daftar proyek & unread badge (tanpa fetch ulang seluruh user)
+  const refreshProjectsOnly = useCallback(async () => {
+    if (!currentUser?.id) return
+    try {
+      const [pRes, nRes] = await Promise.all([getProjects(), getUnreadNotificationCount()])
+      setProjects(pRes.data.data || [])
+      setUnreadCount(nRes.data.unread_count || 0)
+      projectsLoadedRef.current = true
+    } catch (err) {
+      console.error("Gagal menyegarkan proyek:", err)
+    }
+  }, [currentUser?.id])
 
   useEffect(() => {
     fetchWorkspaceMeta()
-  }, [fetchWorkspaceMeta, workspaceRefreshTick])
+  }, [fetchWorkspaceMeta])
+
+  useEffect(() => {
+    if (workspaceRefreshTick === 0) return
+    refreshProjectsOnly()
+  }, [workspaceRefreshTick, refreshProjectsOnly])
+
+  // Validasi selectedProjectId secara murni di sisi klien (tanpa menembak API setiap ganti tab sidebar)
+  useEffect(() => {
+    if (!projectsLoadedRef.current || activePage !== "project") return
+    if (!projects.some((p) => String(p.id) === String(selectedProjectId))) {
+      if (projects[0]) {
+        setSelectedProjectId(String(projects[0].id))
+      } else {
+        setActivePage("home")
+      }
+    }
+  }, [activePage, selectedProjectId, projects])
 
   // Polling ringan (< 50 byte) setiap 45 detik hanya saat tab aktif
   useEffect(() => {

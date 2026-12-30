@@ -29,8 +29,8 @@ class HomeController extends Controller
             'dependencies:id,title,status,due_date',
         ];
 
-        // 1. Tugas milik saya (PIC atau pembuat jika belum ada PIC)
-        $myBase = Task::with($relations)
+        // 1. Base query tanpa eager load untuk count akurat (tidak terpotong LIMIT)
+        $myRawBase = Task::query()
             ->whereNull('archived_at')
             ->where(function ($q) use ($user) {
                 $q->where('assignee_id', $user->id)
@@ -39,36 +39,21 @@ class HomeController extends Controller
                   });
             });
 
-        $myOverdue = (clone $myBase)
-            ->whereNotIn('status', ['completed', 'cancelled'])
-            ->whereNotNull('due_date')
-            ->where('due_date', '<', $now)
-            ->where(function ($q) {
-                $q->where('review_status', '!=', 'pending_review')
-                  ->orWhereNull('submitted_at')
-                  ->orWhereColumn('submitted_at', '>', 'due_date');
-            })
-            ->orderBy('due_date', 'asc')
-            ->limit(25)
-            ->get();
+        $overdueFilter = function ($q) use ($now) {
+            $q->whereNotIn('status', ['completed', 'cancelled'])
+              ->whereNotNull('due_date')
+              ->where('due_date', '<', $now)
+              ->where(function ($sub) {
+                  $sub->where('review_status', '!=', 'pending_review')
+                      ->orWhereNull('submitted_at')
+                      ->orWhereColumn('submitted_at', '>', 'due_date');
+              });
+        };
 
-        $myUpcoming = (clone $myBase)
-            ->whereNotIn('status', ['completed', 'cancelled'])
-            ->where(function ($q) use ($now) {
-                $q->whereNull('due_date')
-                  ->orWhere('due_date', '>=', $now);
-            })
-            ->orderByRaw('due_date IS NULL, due_date ASC')
-            ->limit(25)
-            ->get();
+        // Hitung statistik akurat dalam query teragregasi (tanpa LIMIT)
+        $overdueCount = (clone $myRawBase)->where($overdueFilter)->count();
 
-        $myCompletedRecent = (clone $myBase)
-            ->where('status', 'completed')
-            ->orderByRaw('COALESCE(completed_at, updated_at) DESC')
-            ->limit(15)
-            ->get();
-
-        $dueSoonCount = (clone $myBase)
+        $dueSoonCount = (clone $myRawBase)
             ->whereNotIn('status', ['completed', 'cancelled'])
             ->whereNotNull('due_date')
             ->whereBetween('due_date', [$now, $weekAhead])
@@ -85,34 +70,60 @@ class HomeController extends Controller
             ->whereRaw('COALESCE(submitted_at, completed_at, updated_at) >= ?', [$weekAgo])
             ->count();
 
-        // 2. Daftar Menunggu Persetujuan Saya (sangat berguna untuk CEO, Manager, SPV, & Pembuat Tugas)
-        $pendingApprovalQuery = Task::with($relations)
+        // Daftar kartu tugas untuk tab Beranda
+        $myOverdue = (clone $myRawBase)
+            ->with($relations)
+            ->where($overdueFilter)
+            ->orderBy('due_date', 'asc')
+            ->limit(25)
+            ->get();
+
+        $myUpcoming = (clone $myRawBase)
+            ->with($relations)
+            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->where(function ($q) use ($now) {
+                $q->whereNull('due_date')
+                  ->orWhere('due_date', '>=', $now);
+            })
+            ->orderByRaw('due_date IS NULL, due_date ASC')
+            ->limit(25)
+            ->get();
+
+        $myCompletedRecent = (clone $myRawBase)
+            ->with($relations)
+            ->where('status', 'completed')
+            ->orderByRaw('COALESCE(completed_at, updated_at) DESC')
+            ->limit(15)
+            ->get();
+
+        // 2. Daftar Menunggu Persetujuan Saya (sinkron dengan TaskPolicy::approve)
+        $pendingApprovalBase = Task::query()
             ->whereNull('archived_at')
             ->where('review_status', 'pending_review')
             ->whereNotIn('status', ['completed', 'cancelled']);
 
         if (!$user->isAdmin()) {
-            $pendingApprovalQuery->where(function ($q) use ($user) {
+            $pendingApprovalBase->where(function ($q) use ($user) {
                 $q->where('user_id', $user->id)
                   ->orWhereHas('project', fn($p) => $p->where('owner_id', $user->id))
                   ->orWhereHas('project.members', fn($m) => $m->where('users.id', $user->id)->whereIn('project_user.role', ['owner', 'admin']));
-                if ($user->role === 'semi_admin') {
-                    $q->orWhereHas('user', fn($u) => $u->where('role', 'employee'))
-                      ->orWhereHas('assignee', fn($u) => $u->where('role', 'employee'));
+                if ($user->hasPermission('tasks.approve_review') || $user->role === 'semi_admin') {
+                    $q->orWhereHas('user', fn($u) => $u->where('role', '!=', 'admin'));
                 }
             });
         }
 
-        $pendingApprovals = $pendingApprovalQuery
+        $pendingApprovalsCount = (clone $pendingApprovalBase)->count();
+        $pendingApprovals = (clone $pendingApprovalBase)
+            ->with($relations)
             ->orderByRaw('COALESCE(submitted_at, updated_at) ASC')
             ->limit(20)
             ->get();
 
-        // 3. Proyek Favorit & Daftar Proyek Aktif
+        // 3. Proyek Favorit & Daftar Proyek Aktif (ringan tanpa eager load columns penuh)
         $projectsQuery = Project::with([
             'owner:id,name,email,profile_photo_path',
             'members:id,name,email,profile_photo_path',
-            'columns',
         ])
             ->where('is_archived', false)
             ->where('is_template', false)
@@ -137,8 +148,8 @@ class HomeController extends Controller
         return response()->json([
             'stats' => [
                 'due_soon_count' => $dueSoonCount,
-                'overdue_count' => $myOverdue->count(),
-                'pending_approvals_count' => $pendingApprovals->count(),
+                'overdue_count' => $overdueCount,
+                'pending_approvals_count' => $pendingApprovalsCount,
                 'completed_this_week_count' => $completedThisWeekCount,
             ],
             'my_tasks' => [

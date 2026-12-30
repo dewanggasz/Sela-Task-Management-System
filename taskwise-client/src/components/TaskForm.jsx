@@ -184,11 +184,19 @@ export default function TaskForm({
 
   useEffect(() => {
     if (!isFormOpen) return
+    let active = true
     setLoadingParents(true)
-    getTasks({ is_parent_candidate: true, per_page: 200 })
-      .then((res) => setPotentialParents((res.data.data || []).filter((p) => p.id !== task?.id)))
+    getTasks({ is_parent_candidate: true })
+      .then((res) => {
+        if (active) setPotentialParents((res.data.data || []).filter((p) => p.id !== task?.id))
+      })
       .catch(console.error)
-      .finally(() => setLoadingParents(false))
+      .finally(() => {
+        if (active) setLoadingParents(false)
+      })
+    return () => {
+      active = false
+    }
   }, [isFormOpen, task?.id])
 
   const selectedProject = projects.find((p) => String(p.id) === String(projectId))
@@ -246,6 +254,18 @@ export default function TaskForm({
         return
       }
       startDateISO = localStart.toISOString()
+    }
+
+    if (startDateISO && dueDateISO && new Date(dueDateISO) < new Date(startDateISO)) {
+      setFormError("Tanggal tenggat tidak boleh lebih awal dari tanggal mulai.")
+      setIsSubmitting(false)
+      return
+    }
+
+    if (!task && requiresApproval && status === "completed") {
+      setFormError("Tugas yang mewajibkan persetujuan tidak dapat langsung dibuat dalam status Selesai.")
+      setIsSubmitting(false)
+      return
     }
 
     const payload = {

@@ -82,38 +82,40 @@ class StatisticsController extends Controller
 
     private function getSummaryData(Builder $query, Carbon $startDate, Carbon $endDate): array
     {
-        $periodQuery = (clone $query)->whereBetween('created_at', [$startDate, $endDate]);
-        $createdInPeriod = (clone $periodQuery)->count();
-        $completedInPeriod = (clone $periodQuery)->where('status', 'completed')->count();
-        $cancelledInPeriod = (clone $periodQuery)->where('status', 'cancelled')->count();
-        $inProgressInPeriod = (clone $periodQuery)->where('status', 'in_progress')->count();
+        // Gabungkan 4 metrik periode menjadi 1 query agregasi tunggal
+        $periodStats = (clone $query)
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->selectRaw("
+                COUNT(*) as created_in_period,
+                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_in_period,
+                SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_in_period,
+                SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) as in_progress_in_period
+            ")
+            ->first();
 
-        // Overdue aktif: belum selesai/batal, belum diarsipkan, dan belum diajukan review tepat waktu
-        $overdue = (clone $query)
+        $createdInPeriod = (int) ($periodStats->created_in_period ?? 0);
+        $completedInPeriod = (int) ($periodStats->completed_in_period ?? 0);
+        $cancelledInPeriod = (int) ($periodStats->cancelled_in_period ?? 0);
+        $inProgressInPeriod = (int) ($periodStats->in_progress_in_period ?? 0);
+
+        // Gabungkan overdue aktif & pending_review dalam 1 query agregasi
+        $now = now();
+        $activeStats = (clone $query)
             ->whereNull('archived_at')
             ->whereNotIn('status', ['completed', 'cancelled'])
-            ->whereNotNull('due_date')
-            ->where('due_date', '<', now())
-            ->where(function ($q) {
-                $q->where('review_status', '!=', 'pending_review')
-                  ->orWhereNull('submitted_at')
-                  ->orWhereColumn('submitted_at', '>', 'due_date');
-            })
-            ->count();
-
-        $pendingReview = (clone $query)
-            ->whereNull('archived_at')
-            ->where('review_status', 'pending_review')
-            ->whereNotIn('status', ['completed', 'cancelled'])
-            ->count();
+            ->selectRaw("
+                SUM(CASE WHEN review_status = 'pending_review' THEN 1 ELSE 0 END) as pending_review,
+                SUM(CASE WHEN due_date IS NOT NULL AND due_date < ? AND (review_status != 'pending_review' OR submitted_at IS NULL OR submitted_at > due_date) THEN 1 ELSE 0 END) as overdue
+            ", [$now])
+            ->first();
 
         return [
             'created_in_period' => $createdInPeriod,
             'completed_in_period' => $completedInPeriod,
             'cancelled_in_period' => $cancelledInPeriod,
             'in_progress_in_period' => $inProgressInPeriod,
-            'overdue' => $overdue,
-            'pending_review' => $pendingReview,
+            'overdue' => (int) ($activeStats->overdue ?? 0),
+            'pending_review' => (int) ($activeStats->pending_review ?? 0),
         ];
     }
 

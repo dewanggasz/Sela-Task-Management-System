@@ -899,7 +899,7 @@ export default function TasksPage({
         assignee_id: workspaceMode === "myTasks" ? currentUser?.id : null,
       })
       refresh()
-      if (onRefreshProjects) onRefreshProjects()
+      if (workspaceMode === "project" && projectId !== "all" && onRefreshProjects) onRefreshProjects()
     } catch (err) {
       setBannerError(err.response?.data?.message || "Gagal menambah tugas.")
     }
@@ -910,7 +910,7 @@ export default function TasksPage({
     try {
       await toggleTaskStatus(task.id)
       refresh()
-      if (onRefreshProjects) onRefreshProjects()
+      if (task.project_id && onRefreshProjects) onRefreshProjects()
     } catch (err) {
       setBannerError(err.response?.data?.errors?.status?.[0] || err.response?.data?.message || "Selesaikan semua subtask terlebih dahulu.")
     }
@@ -921,7 +921,7 @@ export default function TasksPage({
       if (task.archived_at) await unarchiveTask(task.id)
       else await archiveTask(task.id)
       refresh()
-      if (onRefreshProjects) onRefreshProjects()
+      if (task.project_id && onRefreshProjects) onRefreshProjects()
     } catch (err) {
       setBannerError(err.response?.data?.message || "Gagal mengubah arsip.")
     }

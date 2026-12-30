@@ -19,6 +19,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Builder;
 
 class TaskController extends Controller
@@ -200,20 +201,35 @@ class TaskController extends Controller
 
     private function notifyUsers(Task $task, $actor, array $recipientIds, string $type, string $title, string $message): void
     {
+        $now = now();
+        $rows = [];
         foreach (array_unique($recipientIds) as $recipientId) {
             if (!$recipientId || (int) $recipientId === (int) $actor->id) {
                 continue;
             }
-            AppNotification::create([
-                'user_id' => $recipientId,
-                'actor_id' => $actor->id,
+            $rows[] = [
+                'user_id' => (int) $recipientId,
+                'actor_id' => (int) $actor->id,
                 'type' => $type,
                 'title' => $title,
                 'message' => $message,
                 'task_id' => $task->id,
                 'project_id' => $task->project_id,
-            ]);
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
         }
+        if (!empty($rows)) {
+            AppNotification::insert($rows);
+        }
+    }
+
+    private function normalizeAppDateTime(?string $raw): ?Carbon
+    {
+        if (!$raw) {
+            return null;
+        }
+        return Carbon::parse($raw)->timezone(config('app.timezone'));
     }
 
     private function detailRelations(): array
@@ -285,82 +301,105 @@ class TaskController extends Controller
         $nextDue = $shift($baseDue);
         $nextStart = $task->start_date ? $shift($task->start_date) : null;
 
-        if ($task->recurrence_end_date && $nextDue && $nextDue->gt($task->recurrence_end_date->copy()->endOfDay())) {
-            $task->forceFill(['recurrence_spawned_at' => now()])->saveQuietly();
-            return null;
-        }
+        return DB::transaction(function () use ($task, $interval, $shift, $nextDue, $nextStart) {
+            // Kunci atomik agar klik ganda / request paralel tidak melahirkan 2 tugas berulang sekaligus
+            $claimed = Task::where('id', $task->id)
+                ->whereNull('recurrence_spawned_at')
+                ->update(['recurrence_spawned_at' => now()]);
 
-        $task->loadMissing(['labels', 'collaborators', 'customFieldValues', 'children']);
-        $resolved = $this->resolveProjectColumn($task->project_id, null, 'not_started');
-
-        $nextTask = Task::create([
-            'user_id' => $task->user_id,
-            'project_id' => $resolved['project_id'],
-            'column_id' => $resolved['column_id'],
-            'assignee_id' => $task->assignee_id,
-            'title' => $task->title,
-            'description' => $task->description,
-            'status' => 'not_started',
-            'requires_approval' => $task->requires_approval,
-            'review_status' => 'none',
-            'priority' => $task->priority,
-            'is_milestone' => $task->is_milestone,
-            'recurrence_type' => $task->recurrence_type,
-            'recurrence_interval' => $interval,
-            'recurrence_end_date' => $task->recurrence_end_date,
-            'recurrence_parent_id' => $task->recurrence_parent_id ?? $task->id,
-            'start_date' => $nextStart,
-            'due_date' => $nextDue,
-            'story_points' => $task->story_points,
-            'position' => 0,
-        ]);
-
-        if ($task->labels->isNotEmpty()) {
-            $nextTask->labels()->sync($task->labels->pluck('id')->all());
-        }
-        $collabSync = $task->collaborators->mapWithKeys(fn($u) => [$u->id => ['permission' => $u->pivot->permission]])->all();
-        if (!empty($collabSync)) {
-            $nextTask->collaborators()->sync($collabSync);
-        }
-        foreach ($task->customFieldValues as $cfv) {
-            $nextTask->customFieldValues()->create([
-                'custom_field_id' => $cfv->custom_field_id,
-                'value' => $cfv->value,
-            ]);
-        }
-        foreach ($task->children as $idx => $child) {
-            $clonedChild = Task::create([
-                'user_id' => $child->user_id,
-                'project_id' => $nextTask->project_id,
-                'parent_task_id' => $nextTask->id,
-                'assignee_id' => $child->assignee_id,
-                'title' => $child->title,
-                'description' => $child->description,
-                'status' => 'not_started',
-                'priority' => $child->priority,
-                'story_points' => $child->story_points,
-                'position' => $idx,
-            ]);
-            if (!empty($collabSync)) {
-                $clonedChild->collaborators()->sync($collabSync);
+            if ($claimed === 0) {
+                return null;
             }
-        }
 
-        $task->forceFill(['recurrence_spawned_at' => now()])->saveQuietly();
+            if ($task->recurrence_end_date && $nextDue && $nextDue->gt($task->recurrence_end_date->copy()->endOfDay())) {
+                return null;
+            }
 
-        TaskActivity::create([
-            'task_id' => $nextTask->id,
-            'user_id' => Auth::id() ?? $task->user_id,
-            'description' => 'dibuat otomatis dari jadwal tugas berulang',
-        ]);
+            $task->loadMissing(['labels', 'collaborators', 'customFieldValues', 'children']);
+            $resolved = $this->resolveProjectColumn($task->project_id, null, 'not_started');
 
-        return $nextTask;
+            $nextTask = Task::create([
+                'user_id' => $task->user_id,
+                'project_id' => $resolved['project_id'],
+                'column_id' => $resolved['column_id'],
+                'assignee_id' => $task->assignee_id,
+                'title' => $task->title,
+                'description' => $task->description,
+                'status' => 'not_started',
+                'requires_approval' => $task->requires_approval,
+                'review_status' => 'none',
+                'priority' => $task->priority,
+                'is_milestone' => $task->is_milestone,
+                'recurrence_type' => $task->recurrence_type,
+                'recurrence_interval' => $interval,
+                'recurrence_end_date' => $task->recurrence_end_date,
+                'recurrence_parent_id' => $task->recurrence_parent_id ?? $task->id,
+                'start_date' => $nextStart,
+                'due_date' => $nextDue,
+                'story_points' => $task->story_points,
+                'position' => 0,
+            ]);
+
+            if ($task->labels->isNotEmpty()) {
+                $nextTask->labels()->sync($task->labels->pluck('id')->all());
+            }
+            $collabSync = $task->collaborators->mapWithKeys(fn($u) => [$u->id => ['permission' => $u->pivot->permission]])->all();
+            if (!empty($collabSync)) {
+                $nextTask->collaborators()->sync($collabSync);
+            }
+            foreach ($task->customFieldValues as $cfv) {
+                $nextTask->customFieldValues()->create([
+                    'custom_field_id' => $cfv->custom_field_id,
+                    'value' => $cfv->value,
+                ]);
+            }
+            foreach ($task->children as $idx => $child) {
+                $clonedChild = Task::create([
+                    'user_id' => $child->user_id,
+                    'project_id' => $nextTask->project_id,
+                    'parent_task_id' => $nextTask->id,
+                    'assignee_id' => $child->assignee_id,
+                    'title' => $child->title,
+                    'description' => $child->description,
+                    'status' => 'not_started',
+                    'priority' => $child->priority,
+                    'start_date' => $child->start_date ? $shift($child->start_date) : null,
+                    'due_date' => $child->due_date ? $shift($child->due_date) : null,
+                    'story_points' => $child->story_points,
+                    'position' => $idx,
+                ]);
+                if (!empty($collabSync)) {
+                    $clonedChild->collaborators()->sync($collabSync);
+                }
+            }
+
+            TaskActivity::create([
+                'task_id' => $nextTask->id,
+                'user_id' => Auth::id() ?? $task->user_id,
+                'description' => 'dibuat otomatis dari jadwal tugas berulang',
+            ]);
+
+            return $nextTask;
+        });
     }
 
     public function index(Request $request)
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
+
+        // Jalur super-ringan khusus dropdown "Induk Tugas" di TaskForm (tanpa 9 relasi eager-load)
+        if ($request->boolean('is_parent_candidate') && !$request->has('page')) {
+            $candidateQuery = Task::select(['id', 'title', 'project_id', 'status'])
+                ->whereNull('parent_task_id');
+            $this->applyVisibilityScope($candidateQuery, $user);
+            $this->applyCommonFilters($candidateQuery, $request, $user);
+
+            return response()->json([
+                'data' => $candidateQuery->orderBy('title')->limit(150)->get(),
+            ]);
+        }
+
         $query = Task::with([
             'user',
             'assignee',
@@ -495,83 +534,100 @@ class TaskController extends Controller
         /** @var \App\Models\User $user */
         $user = Auth::user();
 
-        if (!empty($validated['parent_task_id']) && empty($validated['project_id'])) {
-            $parentTask = Task::find($validated['parent_task_id']);
-            $validated['project_id'] = $parentTask?->project_id;
+        if (!empty($validated['parent_task_id'])) {
+            $parentTask = Task::findOrFail($validated['parent_task_id']);
+            $this->authorize('update', $parentTask);
+            if (empty($validated['project_id'])) {
+                $validated['project_id'] = $parentTask->project_id;
+            }
         }
 
-        // Validasi keanggotaan proyek
-        $this->assertProjectAccess($user, $validated['project_id'] ?? null);
-
         $status = $validated['status'] ?? 'not_started';
+        // Selesaikan column_id dulu agar validasi akses proyek memeriksa project_id final (cegah bypass lintas proyek)
         $resolved = $this->resolveProjectColumn(
             $validated['project_id'] ?? null,
             $validated['column_id'] ?? null,
             $status
         );
+        $this->assertProjectAccess($user, $resolved['project_id']);
 
-        $maxPosition = Task::where('status', $resolved['status'])
-            ->when($resolved['column_id'], fn($q) => $q->where('column_id', $resolved['column_id']))
-            ->max('position') ?? -1;
-
-        $task = $user->createdTasks()->create([
-            'title' => $validated['title'],
-            'description' => $validated['description'] ?? null,
-            'status' => $resolved['status'],
-            'requires_approval' => (bool) ($validated['requires_approval'] ?? false),
-            'review_status' => 'none',
-            'priority' => $validated['priority'] ?? 'medium',
-            'is_milestone' => (bool) ($validated['is_milestone'] ?? false),
-            'recurrence_type' => $validated['recurrence_type'] ?? 'none',
-            'recurrence_interval' => (int) ($validated['recurrence_interval'] ?? 1),
-            'recurrence_end_date' => $validated['recurrence_end_date'] ?? null,
-            'start_date' => $validated['start_date'] ?? null,
-            'due_date' => $validated['due_date'] ?? null,
-            'parent_task_id' => $validated['parent_task_id'] ?? null,
-            'story_points' => $validated['story_points'] ?? null,
-            'project_id' => $resolved['project_id'],
-            'column_id' => $resolved['column_id'],
-            'assignee_id' => $validated['assignee_id'] ?? null,
-            'position' => $maxPosition + 1,
-        ]);
-
-        if (isset($validated['label_ids'])) {
-            $task->labels()->sync($validated['label_ids']);
-        }
-        if (isset($validated['custom_field_values'])) {
-            $this->syncCustomFieldValues($task, $validated['custom_field_values']);
+        $requiresApproval = (bool) ($validated['requires_approval'] ?? false);
+        if ($requiresApproval && $resolved['status'] === 'completed') {
+            throw ValidationException::withMessages([
+                'status' => ['Tugas dengan wajib persetujuan tidak dapat langsung dibuat dalam status Selesai.'],
+            ]);
         }
 
-        $collaboratorsData = collect($validated['collaborators'] ?? [])->keyBy('user_id');
-        $collaboratorsData[$user->id] = ['user_id' => $user->id, 'permission' => 'edit'];
-        if ($task->assignee_id) {
-            $collaboratorsData[$task->assignee_id] = ['user_id' => $task->assignee_id, 'permission' => 'edit'];
-        }
-        $syncData = $collaboratorsData->mapWithKeys(fn($item) => [$item['user_id'] => ['permission' => $item['permission']]])->all();
-        $task->collaborators()->sync($syncData);
+        $normalizedStart = $this->normalizeAppDateTime($validated['start_date'] ?? null);
+        $normalizedDue = $this->normalizeAppDateTime($validated['due_date'] ?? null);
 
-        if ($task->assignee_id) {
+        $task = DB::transaction(function () use ($user, $validated, $resolved, $requiresApproval, $normalizedStart, $normalizedDue) {
+            $maxPosition = Task::where('status', $resolved['status'])
+                ->when($resolved['column_id'], fn($q) => $q->where('column_id', $resolved['column_id']))
+                ->when(!$resolved['column_id'] && $resolved['project_id'], fn($q) => $q->where('project_id', $resolved['project_id']))
+                ->max('position') ?? -1;
+
+            $task = $user->createdTasks()->create([
+                'title' => $validated['title'],
+                'description' => $validated['description'] ?? null,
+                'status' => $resolved['status'],
+                'requires_approval' => $requiresApproval,
+                'review_status' => 'none',
+                'priority' => $validated['priority'] ?? 'medium',
+                'is_milestone' => (bool) ($validated['is_milestone'] ?? false),
+                'recurrence_type' => $validated['recurrence_type'] ?? 'none',
+                'recurrence_interval' => (int) ($validated['recurrence_interval'] ?? 1),
+                'recurrence_end_date' => $validated['recurrence_end_date'] ?? null,
+                'start_date' => $normalizedStart,
+                'due_date' => $normalizedDue,
+                'parent_task_id' => $validated['parent_task_id'] ?? null,
+                'story_points' => $validated['story_points'] ?? null,
+                'project_id' => $resolved['project_id'],
+                'column_id' => $resolved['column_id'],
+                'assignee_id' => $validated['assignee_id'] ?? null,
+                'position' => $maxPosition + 1,
+            ]);
+
+            if (isset($validated['label_ids'])) {
+                $task->labels()->sync($validated['label_ids']);
+            }
+            if (isset($validated['custom_field_values'])) {
+                $this->syncCustomFieldValues($task, $validated['custom_field_values']);
+            }
+
+            $collaboratorsData = collect($validated['collaborators'] ?? [])->keyBy('user_id');
+            $collaboratorsData[$user->id] = ['user_id' => $user->id, 'permission' => 'edit'];
+            if ($task->assignee_id) {
+                $collaboratorsData[$task->assignee_id] = ['user_id' => $task->assignee_id, 'permission' => 'edit'];
+            }
+            $syncData = $collaboratorsData->mapWithKeys(fn($item) => [$item['user_id'] => ['permission' => $item['permission']]])->all();
+            $task->collaborators()->sync($syncData);
+
+            if ($task->assignee_id) {
+                $this->notifyUsers(
+                    $task,
+                    $user,
+                    [$task->assignee_id],
+                    'task_assigned',
+                    'Ditunjuk Sebagai PIC Tugas',
+                    "{$user->name} menunjuk Anda sebagai PIC untuk tugas \"{$task->title}\"."
+                );
+            }
+
+            $otherIds = $collaboratorsData->keys()->reject(fn($id) => $id == $user->id || $id == $task->assignee_id)->all();
             $this->notifyUsers(
                 $task,
                 $user,
-                [$task->assignee_id],
+                $otherIds,
                 'task_assigned',
-                'Ditunjuk Sebagai PIC Tugas',
-                "{$user->name} menunjuk Anda sebagai PIC untuk tugas \"{$task->title}\"."
+                'Ditambahkan ke Tugas',
+                "{$user->name} menambahkan Anda pada tugas \"{$task->title}\"."
             );
-        }
 
-        $otherIds = $collaboratorsData->keys()->reject(fn($id) => $id == $user->id || $id == $task->assignee_id)->all();
-        $this->notifyUsers(
-            $task,
-            $user,
-            $otherIds,
-            'task_assigned',
-            'Ditambahkan ke Tugas',
-            "{$user->name} menambahkan Anda pada tugas \"{$task->title}\"."
-        );
+            DB::afterCommit(fn() => SendTaskAssignedNotification::dispatch($task->id));
 
-        SendTaskAssignedNotification::dispatch($task->id);
+            return $task;
+        });
 
         return new TaskResource($task->load($this->detailRelations()));
     }
@@ -648,6 +704,20 @@ class TaskController extends Controller
             'update_message' => 'nullable|string|max:1000',
         ]);
 
+        // Validasi konsistensi tanggal mulai <= tenggat (mendukung partial update)
+        $effectiveStart = array_key_exists('start_date', $validated)
+            ? $this->normalizeAppDateTime($validated['start_date'])
+            : $task->start_date;
+        $effectiveDue = array_key_exists('due_date', $validated)
+            ? $this->normalizeAppDateTime($validated['due_date'])
+            : $task->due_date;
+
+        if ($effectiveStart && $effectiveDue && $effectiveDue->lt($effectiveStart)) {
+            throw ValidationException::withMessages([
+                'due_date' => ['Tanggal tenggat tidak boleh lebih awal dari tanggal mulai.'],
+            ]);
+        }
+
         // Guard anti-manipulasi KPI: hanya Creator / Admin / Project Admin / Semi-Admin yang boleh mengubah jadwal & bobot tugas
         $scheduleFields = ['due_date', 'start_date', 'story_points', 'requires_approval'];
         $attemptedScheduleChange = false;
@@ -658,8 +728,8 @@ class TaskController extends Controller
             $currentVal = $task->$field;
             $incomingVal = $validated[$field];
             if ($field === 'due_date' || $field === 'start_date') {
-                $curStr = $currentVal ? $currentVal->format('Y-m-d H:i') : null;
-                $incStr = $incomingVal ? Carbon::parse($incomingVal)->format('Y-m-d H:i') : null;
+                $curStr = $currentVal ? $currentVal->copy()->timezone(config('app.timezone'))->format('Y-m-d H:i') : null;
+                $incStr = $incomingVal ? $this->normalizeAppDateTime($incomingVal)?->format('Y-m-d H:i') : null;
                 if ($curStr !== $incStr) $attemptedScheduleChange = true;
             } elseif ($field === 'story_points') {
                 if ((float) ($currentVal ?? -1) !== (float) ($incomingVal ?? -1)) $attemptedScheduleChange = true;
@@ -672,12 +742,7 @@ class TaskController extends Controller
             abort(403, 'Hanya pembuat tugas, admin proyek, atau atasan yang diperbolehkan mengubah tenggat dan bobot tugas.');
         }
 
-        // Validasi akses proyek jika dipindah ke proyek lain
         $targetProjectId = array_key_exists('project_id', $validated) ? $validated['project_id'] : $task->project_id;
-        if ($targetProjectId !== $task->project_id) {
-            $this->assertProjectAccess($actor, $targetProjectId);
-        }
-
         $targetColumnId = array_key_exists('column_id', $validated) ? $validated['column_id'] : $task->column_id;
         $targetStatus = $validated['status'] ?? $task->status;
 
@@ -694,6 +759,11 @@ class TaskController extends Controller
             $targetStatus = $resolved['status'];
         }
 
+        // Validasi akses proyek pada targetProjectId FINAL (setelah resolusi column_id)
+        if ((int) ($targetProjectId ?? 0) !== (int) ($task->project_id ?? 0)) {
+            $this->assertProjectAccess($actor, $targetProjectId ? (int) $targetProjectId : null);
+        }
+
         if ($targetStatus === 'completed' && $task->status !== 'completed') {
             $this->assertCanComplete($task, $actor);
         }
@@ -702,67 +772,75 @@ class TaskController extends Controller
         $oldAssigneeId = $task->assignee_id;
 
         $updatePayload = collect($validated)->except(['collaborators', 'label_ids', 'custom_field_values', 'update_message'])->toArray();
+        if (array_key_exists('start_date', $validated)) {
+            $updatePayload['start_date'] = $effectiveStart;
+        }
+        if (array_key_exists('due_date', $validated)) {
+            $updatePayload['due_date'] = $effectiveDue;
+        }
         $updatePayload['project_id'] = $targetProjectId;
         $updatePayload['column_id'] = $targetColumnId;
         $updatePayload['status'] = $targetStatus;
 
-        $task->update($updatePayload);
+        DB::transaction(function () use ($request, $task, $actor, $validated, $updatePayload, $oldAssigneeId) {
+            $task->update($updatePayload);
 
-        if (array_key_exists('label_ids', $validated)) {
-            $task->labels()->sync($validated['label_ids']);
-        }
-        if (array_key_exists('custom_field_values', $validated)) {
-            $this->syncCustomFieldValues($task, $validated['custom_field_values']);
-        }
-
-        if (!$wasCompleted && $targetStatus === 'completed') {
-            $this->spawnNextRecurrence($task->fresh());
-        }
-
-        if ($task->assignee_id && $task->assignee_id !== $oldAssigneeId) {
-            $this->notifyUsers(
-                $task,
-                $actor,
-                [$task->assignee_id],
-                'task_assigned',
-                'Ditunjuk Sebagai PIC Tugas',
-                "{$actor->name} menunjuk Anda sebagai PIC untuk tugas \"{$task->title}\"."
-            );
-            $task->collaborators()->syncWithoutDetaching([$task->assignee_id => ['permission' => 'edit']]);
-        }
-
-        if ($request->has('collaborators')) {
-            $owner = $task->user;
-            $collaboratorsData = collect($validated['collaborators'])->keyBy('user_id');
-            if ($owner) {
-                $collaboratorsData[$owner->id] = ['user_id' => $owner->id, 'permission' => 'edit'];
+            if (array_key_exists('label_ids', $validated)) {
+                $task->labels()->sync($validated['label_ids']);
             }
-            if ($task->assignee_id) {
-                $collaboratorsData[$task->assignee_id] = ['user_id' => $task->assignee_id, 'permission' => 'edit'];
+            if (array_key_exists('custom_field_values', $validated)) {
+                $this->syncCustomFieldValues($task, $validated['custom_field_values']);
             }
-            $syncData = $collaboratorsData->mapWithKeys(fn($item) => [$item['user_id'] => ['permission' => $item['permission']]])->all();
 
-            $syncResult = $task->collaborators()->sync($syncData);
-            $newlyAddedIds = $syncResult['attached'];
-            if (!empty($newlyAddedIds)) {
+            if ($task->assignee_id && $task->assignee_id !== $oldAssigneeId) {
                 $this->notifyUsers(
                     $task,
                     $actor,
-                    $newlyAddedIds,
+                    [$task->assignee_id],
                     'task_assigned',
-                    'Ditambahkan ke Tugas',
-                    "{$actor->name} menambahkan Anda pada tugas \"{$task->title}\"."
+                    'Ditunjuk Sebagai PIC Tugas',
+                    "{$actor->name} menunjuk Anda sebagai PIC untuk tugas \"{$task->title}\"."
                 );
-                SendTaskAssignedNotification::dispatch($task->id, $newlyAddedIds);
+                $task->collaborators()->syncWithoutDetaching([$task->assignee_id => ['permission' => 'edit']]);
             }
-        }
 
-        if ($request->filled('update_message')) {
-            TaskActivity::create([
-                'task_id' => $task->id,
-                'user_id' => $actor->id,
-                'description' => "memberikan pembaruan: \"{$request->update_message}\"",
-            ]);
+            if ($request->has('collaborators')) {
+                $owner = $task->user;
+                $collaboratorsData = collect($validated['collaborators'])->keyBy('user_id');
+                if ($owner) {
+                    $collaboratorsData[$owner->id] = ['user_id' => $owner->id, 'permission' => 'edit'];
+                }
+                if ($task->assignee_id) {
+                    $collaboratorsData[$task->assignee_id] = ['user_id' => $task->assignee_id, 'permission' => 'edit'];
+                }
+                $syncData = $collaboratorsData->mapWithKeys(fn($item) => [$item['user_id'] => ['permission' => $item['permission']]])->all();
+
+                $syncResult = $task->collaborators()->sync($syncData);
+                $newlyAddedIds = $syncResult['attached'];
+                if (!empty($newlyAddedIds)) {
+                    $this->notifyUsers(
+                        $task,
+                        $actor,
+                        $newlyAddedIds,
+                        'task_assigned',
+                        'Ditambahkan ke Tugas',
+                        "{$actor->name} menambahkan Anda pada tugas \"{$task->title}\"."
+                    );
+                    DB::afterCommit(fn() => SendTaskAssignedNotification::dispatch($task->id, $newlyAddedIds));
+                }
+            }
+
+            if ($request->filled('update_message')) {
+                TaskActivity::create([
+                    'task_id' => $task->id,
+                    'user_id' => $actor->id,
+                    'description' => "memberikan pembaruan: \"{$request->update_message}\"",
+                ]);
+            }
+        });
+
+        if (!$wasCompleted && $targetStatus === 'completed') {
+            $this->spawnNextRecurrence($task->fresh());
         }
 
         return new TaskResource($task->fresh()->load($this->detailRelations()));
@@ -1010,7 +1088,7 @@ class TaskController extends Controller
                 'column_id' => $resolved['column_id'],
                 'assignee_id' => $task->assignee_id,
                 'parent_task_id' => $task->parent_task_id,
-                'title' => 'Salinan - ' . $task->title,
+                'title' => Str::limit('Salinan - ' . $task->title, 255, ''),
                 'description' => $task->description,
                 'status' => 'not_started',
                 'requires_approval' => $task->requires_approval,

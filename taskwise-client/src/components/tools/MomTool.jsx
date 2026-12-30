@@ -51,6 +51,27 @@ const loadSavedDraft = () => {
   }
 }
 
+const normalizeTopicsList = (rawTopics) => {
+  if (!Array.isArray(rawTopics) || rawTopics.length === 0) return [createEmptyTopic()]
+  return rawTopics.map((t, idx) => ({
+    id: t?.id || `topic-norm-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+    topic: t?.topic ?? t?.title ?? "",
+    points: Array.isArray(t?.points) && t.points.length > 0 ? t.points : [""],
+  }))
+}
+
+const normalizeActionItemsList = (rawItems) => {
+  if (!Array.isArray(rawItems)) return []
+  return rawItems.map((it, idx) => ({
+    id: it?.id || `action-norm-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+    text: it?.text ?? it?.task ?? "",
+    assignee_id: it?.assignee_id ?? null,
+    pic_name: it?.pic_name ?? it?.pic ?? null,
+    due_date: it?.due_date ?? it?.due ?? null,
+    converted_task_id: it?.converted_task_id ?? null,
+  }))
+}
+
 const createEmptyTopic = () => ({
   id: `topic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
   topic: "",
@@ -126,8 +147,8 @@ export default function MomTool({ users = [], projects = [], currentUser, onTask
     setShowActionItemsInPdf(n.show_action_items_in_pdf !== false)
     setAttendees(Array.isArray(n.attendees) ? n.attendees : [])
     setSummary(n.summary || "")
-    setTopics(Array.isArray(n.topics) && n.topics.length > 0 ? n.topics : [createEmptyTopic()])
-    setActionItems(Array.isArray(n.action_items) ? n.action_items : [])
+    setTopics(normalizeTopicsList(n.topics))
+    setActionItems(normalizeActionItemsList(n.action_items))
     setEvidenceImages(Array.isArray(n.evidence_images) ? n.evidence_images : [])
     setFeedback("")
     setErrorMsg("")
@@ -169,8 +190,8 @@ export default function MomTool({ users = [], projects = [], currentUser, onTask
         setShowActionItemsInPdf(draft.showActionItemsInPdf !== false)
         setAttendees(Array.isArray(draft.attendees) ? draft.attendees : [])
         setSummary(draft.summary || "")
-        setTopics(Array.isArray(draft.topics) && draft.topics.length > 0 ? draft.topics : [createEmptyTopic()])
-        setActionItems(Array.isArray(draft.actionItems) ? draft.actionItems : [])
+        setTopics(normalizeTopicsList(draft.topics))
+        setActionItems(normalizeActionItemsList(draft.actionItems))
         setRawNotes(draft.rawNotes || "")
         if (draft.activeId) {
           const matchingServer = list.find((item) => item.id === draft.activeId)
@@ -1271,7 +1292,7 @@ export default function MomTool({ users = [], projects = [], currentUser, onTask
 
                 <div className="space-y-3">
                   {topics.map((t, idx) => (
-                    <div key={t.id} className="p-3.5 rounded-xl border border-[#E5E1D6] bg-[#FAF9F5] space-y-2.5">
+                    <div key={t.id || `topic-${idx}`} className="p-3.5 rounded-xl border border-[#E5E1D6] bg-[#FAF9F5] space-y-2.5">
                       <div className="flex items-center gap-2">
                         <span className="w-6 h-6 rounded-md bg-[#1F4D3A] text-[#F7F5EF] text-xs font-bold flex items-center justify-center flex-shrink-0">
                           {idx + 1}
@@ -1387,10 +1408,10 @@ export default function MomTool({ users = [], projects = [], currentUser, onTask
 
                 {actionItems.length > 0 && (
                   <div className="divide-y divide-[#EFECE3] border border-[#E5E1D6] rounded-lg">
-                    {actionItems.map((it) => {
-                      const picName = users.find((u) => u.id === it.assignee_id)?.name
+                    {actionItems.map((it, idx) => {
+                      const picName = users.find((u) => u.id === it.assignee_id)?.name || it.pic_name
                       return (
-                        <div key={it.id} className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div key={it.id || `action-${idx}`} className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div className="min-w-0 flex-1">
                             <p className="font-medium text-[#202B28]">{it.text}</p>
                             <p className="text-[11px] text-[#7B8984]">
@@ -1482,7 +1503,7 @@ export default function MomTool({ users = [], projects = [], currentUser, onTask
                     {evidenceImages.map((img, idx) => {
                       const showCaption = img.show_caption !== undefined ? Boolean(img.show_caption) : Boolean(img.caption)
                       return (
-                        <div key={img.id} className="relative rounded-lg border border-[#E5E1D6] bg-[#FAF9F5] p-2.5 space-y-2">
+                        <div key={img.id || `ev-${idx}`} className="relative rounded-lg border border-[#E5E1D6] bg-[#FAF9F5] p-2.5 space-y-2">
                           <button
                             type="button"
                             onClick={() => handleDeleteEvidence(img.id)}

@@ -80,21 +80,31 @@ const StatCard = ({ label, value, sub, icon: Icon, iconColor }) => (
   </div>
 )
 
-const ReportPanel = ({ title, subtitle, children, isLoading, height = 280, className = "" }) => (
+const truncateAxisName = (name, maxLen = 22) => {
+  if (!name) return ""
+  return name.length > maxLen ? `${name.slice(0, maxLen - 1)}…` : name
+}
+
+const ReportPanel = ({ title, subtitle, children, isLoading, height = 280, maxScrollHeight = null, className = "" }) => (
   <section className={`gsap-report-card bg-white border border-[#e5e2e1] rounded-lg p-5 ${className}`}>
     <div className="mb-4">
       <h3 className="text-[15px] font-semibold text-[#1e1f21]">{title}</h3>
       {subtitle && <p className="text-xs text-[#6d6e6f] mt-0.5">{subtitle}</p>}
     </div>
     {isLoading ? (
-      <div className="flex items-center justify-center" style={{ height }}>
+      <div className="flex items-center justify-center" style={{ height: Math.min(height, maxScrollHeight || height) }}>
         <SelaLoader size={56} variant="light" mode="loader" />
       </div>
     ) : (
-      <div style={{ width: "100%", height }}>
-        <ResponsiveContainer width="100%" height="100%">
-          {children}
-        </ResponsiveContainer>
+      <div
+        className={maxScrollHeight && height > maxScrollHeight ? "overflow-y-auto pr-1 custom-scrollbar" : ""}
+        style={maxScrollHeight && height > maxScrollHeight ? { maxHeight: maxScrollHeight } : undefined}
+      >
+        <div style={{ width: "100%", height }}>
+          <ResponsiveContainer width="100%" height="100%">
+            {children}
+          </ResponsiveContainer>
+        </div>
       </div>
     )}
   </section>
@@ -434,20 +444,30 @@ export default function StatisticsPage({ currentUser }) {
         </ReportPanel>
 
         <ReportPanel
-          title="Skor Efisiensi KPI per Anggota"
-          subtitle="Hanya mengevaluasi tugas tuntas dan terlambat (tugas aktif on-track tidak memotong skor)"
+          title={`Skor Efisiensi KPI per Anggota (${evaluatedKpiData.length} Anggota)`}
+          subtitle="Menampilkan seluruh anggota terevaluasi (tugas aktif on-track tidak memotong skor)"
           isLoading={isLoading}
-          height={300}
+          height={Math.max(300, evaluatedKpiData.length * 36 + 36)}
+          maxScrollHeight={460}
           className="lg:col-span-7"
         >
           {evaluatedKpiData.length > 0 ? (
-            <BarChart data={evaluatedKpiData.slice(0, 10)} layout="vertical" margin={{ top: 4, right: 16, left: 16, bottom: 4 }}>
+            <BarChart data={evaluatedKpiData} layout="vertical" margin={{ top: 4, right: 20, left: 8, bottom: 4 }}>
               <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#edeae9" />
               <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 11, fill: "#6d6e6f" }} tickLine={false} axisLine={false} />
-              <YAxis type="category" dataKey="name" width={125} tick={{ fontSize: 11, fill: "#1e1f21" }} tickLine={false} axisLine={false} />
+              <YAxis
+                type="category"
+                dataKey="name"
+                width={155}
+                interval={0}
+                tickFormatter={(v) => truncateAxisName(v, 22)}
+                tick={{ fontSize: 11, fill: "#1e1f21" }}
+                tickLine={false}
+                axisLine={false}
+              />
               <Tooltip content={<AsanaTooltip suffix=" / 100" />} />
-              <Bar dataKey="efficiency_score" name="Skor KPI" radius={[0, 4, 4, 0]} barSize={16}>
-                {evaluatedKpiData.slice(0, 10).map((entry) => (
+              <Bar dataKey="efficiency_score" name="Skor KPI" radius={[0, 4, 4, 0]} barSize={18}>
+                {evaluatedKpiData.map((entry) => (
                   <Cell key={entry.id} fill={getKpiColor(entry.efficiency_score)} />
                 ))}
               </Bar>
@@ -463,21 +483,31 @@ export default function StatisticsPage({ currentUser }) {
       {/* Team Workload Distribution */}
       {canViewAllUsers && performanceData.length > 0 && (
         <ReportPanel
-          title="Beban Kerja per Anggota Tim"
-          subtitle="Tugas yang menjadi tanggung jawab tiap anggota"
+          title={`Beban Kerja per Anggota Tim (${performanceData.length} Anggota)`}
+          subtitle="Distribusi seluruh tugas yang menjadi tanggung jawab tiap anggota tim"
           isLoading={isLoading}
-          height={300}
+          height={Math.max(300, performanceData.length * 36 + 52)}
+          maxScrollHeight={540}
         >
-          <BarChart data={performanceData} margin={{ top: 8, right: 14, left: -14, bottom: 12 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edeae9" />
-            <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#6d6e6f" }} tickLine={false} axisLine={false} interval={0} angle={-15} textAnchor="end" height={52} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#6d6e6f" }} tickLine={false} axisLine={false} />
+          <BarChart data={performanceData} layout="vertical" margin={{ top: 4, right: 20, left: 8, bottom: 8 }}>
+            <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#edeae9" />
+            <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: "#6d6e6f" }} tickLine={false} axisLine={false} />
+            <YAxis
+              type="category"
+              dataKey="name"
+              width={165}
+              interval={0}
+              tickFormatter={(v) => truncateAxisName(v, 24)}
+              tick={{ fontSize: 11, fill: "#1e1f21" }}
+              tickLine={false}
+              axisLine={false}
+            />
             <Tooltip content={<AsanaTooltip suffix=" tugas" />} />
-            <Legend iconType="circle" wrapperStyle={{ fontSize: "12px" }} />
-            <Bar dataKey="Selesai" stackId="a" fill="#1F4D3A" />
-            <Bar dataKey="Dikerjakan" stackId="a" fill="#7DA6F7" />
-            <Bar dataKey="Belum Dimulai" stackId="a" fill="#A7C4B2" />
-            <Bar dataKey="Terlambat" stackId="a" fill="#F7B896" />
+            <Legend verticalAlign="top" align="right" iconType="circle" wrapperStyle={{ fontSize: "12px", paddingBottom: "8px" }} />
+            <Bar dataKey="Selesai" stackId="a" fill="#1F4D3A" barSize={18} />
+            <Bar dataKey="Dikerjakan" stackId="a" fill="#7DA6F7" barSize={18} />
+            <Bar dataKey="Belum Dimulai" stackId="a" fill="#A7C4B2" barSize={18} />
+            <Bar dataKey="Terlambat" stackId="a" fill="#F7B896" barSize={18} radius={[0, 4, 4, 0]} />
             <Bar dataKey="Dibatalkan" stackId="a" fill="#C86446" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ReportPanel>

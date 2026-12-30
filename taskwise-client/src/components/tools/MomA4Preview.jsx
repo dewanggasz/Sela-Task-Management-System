@@ -181,23 +181,31 @@ const A4PageShell = ({ letterhead, fontCss, children, isBreakBefore = false }) =
         />
       )}
 
-      {/* Mode 2: Separate A4 Header & Footer */}
+      {/* Mode 2: Separate A4 Header & Footer (dibatasi aman agar tidak pernah menimpa isi dokumen) */}
       {mode === "header_footer" && letterhead?.header_url && (
-        <div className="absolute top-0 left-0 right-0 z-0 pointer-events-none">
+        <div
+          className="absolute top-0 left-0 right-0 z-0 pointer-events-none overflow-hidden"
+          style={{ maxHeight: `${Math.max(12, topMm - 3)}mm` }}
+        >
           <img
             src={resolveMediaUrl(letterhead.header_url)}
             alt="Header A4"
-            className="w-full h-auto block object-contain"
+            className="w-full h-full block object-contain object-top"
+            style={{ maxHeight: `${Math.max(12, topMm - 3)}mm` }}
           />
         </div>
       )}
 
       {mode === "header_footer" && letterhead?.footer_url && (
-        <div className="absolute bottom-0 left-0 right-0 z-0 pointer-events-none">
+        <div
+          className="absolute bottom-0 left-0 right-0 z-0 pointer-events-none overflow-hidden"
+          style={{ maxHeight: `${Math.max(10, bottomMm - 3)}mm` }}
+        >
           <img
             src={resolveMediaUrl(letterhead.footer_url)}
             alt="Footer A4"
-            className="w-full h-auto block object-contain"
+            className="w-full h-full block object-contain object-bottom"
+            style={{ maxHeight: `${Math.max(10, bottomMm - 3)}mm` }}
           />
         </div>
       )}
@@ -348,7 +356,7 @@ export default function MomA4Preview({
                           {idx + 1}
                         </td>
                         <td className="px-3 py-2.5 font-semibold text-[#1A2421] align-top border-r border-[#E6E2D8] leading-snug">
-                          {t.topic || "-"}
+                          {t.topic || t.title || "-"}
                         </td>
                         <td className="px-3.5 py-2.5 text-[#1A2421] align-top leading-relaxed">
                           {cleanPts.length > 0 ? (
@@ -386,15 +394,15 @@ export default function MomA4Preview({
                 </thead>
                 <tbody className="divide-y divide-[#E6E2D8]">
                   {actionItems.map((it, idx) => {
-                    const pic = users.find((u) => u.id === it.assignee_id)?.name || "-"
+                    const pic = users.find((u) => u.id === it.assignee_id)?.name || it.pic_name || it.pic || "-"
                     return (
                       <tr key={it.id || idx} style={{ backgroundColor: idx % 2 === 1 ? theme.zebraBg : "#FFFFFF" }}>
                         <td className="px-2 py-2 text-center font-semibold text-[#3C4944] border-r border-[#E6E2D8]">
                           {idx + 1}
                         </td>
-                        <td className="px-3 py-2 text-[#1A2421] border-r border-[#E6E2D8]">{it.text}</td>
+                        <td className="px-3 py-2 text-[#1A2421] border-r border-[#E6E2D8]">{it.text || it.task || "-"}</td>
                         <td className="px-3 py-2 text-[#3C4944] border-r border-[#E6E2D8]">{pic}</td>
-                        <td className="px-3 py-2 text-[#3C4944]">{it.due_date || "-"}</td>
+                        <td className="px-3 py-2 text-[#3C4944]">{it.due_date || it.due || "-"}</td>
                       </tr>
                     )
                   })}

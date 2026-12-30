@@ -46,7 +46,11 @@ class ProjectController extends Controller
             'columns',
             'customFields',
             'labels',
-        ])->withCount(['tasks' => fn($q) => $q->whereNull('parent_task_id')->whereNull('archived_at')]);
+        ])->withCount([
+            'tasks' => fn($q) => $q->whereNull('parent_task_id')->whereNull('archived_at'),
+            'tasks as active_tasks_count' => fn($q) => $q->whereNull('parent_task_id')->whereNull('archived_at')->whereNotIn('status', ['completed', 'cancelled']),
+            'tasks as completed_tasks_count' => fn($q) => $q->whereNull('parent_task_id')->whereNull('archived_at')->where('status', 'completed'),
+        ]);
 
         if (!$request->boolean('include_archived')) {
             $query->where('is_archived', false);

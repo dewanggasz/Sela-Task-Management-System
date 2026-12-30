@@ -132,7 +132,8 @@ class HomeController extends Controller
             ->where('is_template', false)
             ->withCount([
                 'tasks' => fn($q) => $q->whereNull('parent_task_id')->whereNull('archived_at'),
-                'tasks as completed_tasks_count' => fn($q) => $q->whereNull('parent_task_id')->where('status', 'completed'),
+                'tasks as active_tasks_count' => fn($q) => $q->whereNull('parent_task_id')->whereNull('archived_at')->whereNotIn('status', ['completed', 'cancelled']),
+                'tasks as completed_tasks_count' => fn($q) => $q->whereNull('parent_task_id')->whereNull('archived_at')->where('status', 'completed'),
             ]);
 
         if (!$user->isAdmin()) {

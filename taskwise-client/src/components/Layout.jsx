@@ -312,7 +312,14 @@ export default function SelaLayout({
                         {proj.is_favorite && <Star className="w-3 h-3 text-[#F7B896] fill-[#F7B896] flex-shrink-0" />}
                         {proj.is_template && <Layers className="w-3 h-3 text-[#A7C4B2] flex-shrink-0" title="Template" />}
                       </span>
-                      <span className="text-[11px] text-[#A7C4B2] flex-shrink-0">{proj.tasks_count ?? 0}</span>
+                      {((proj.active_tasks_count ?? 0) > 0) && (
+                        <span
+                          title={`${proj.active_tasks_count} tugas aktif`}
+                          className="text-[11px] text-[#A7C4B2] flex-shrink-0"
+                        >
+                          {proj.active_tasks_count}
+                        </span>
+                      )}
                     </button>
                   )
                 })

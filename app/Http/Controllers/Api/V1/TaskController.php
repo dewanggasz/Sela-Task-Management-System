@@ -627,7 +627,7 @@ class TaskController extends Controller
                         'due_date' => $this->normalizeAppDateTime($subItem['due_date'] ?? null),
                         'position' => $idx,
                     ]);
-                    $subCollab = $syncData;
+                    $subCollab = [$user->id => ['permission' => 'edit']];
                     if ($subAssigneeId) {
                         $subCollab[$subAssigneeId] = ['permission' => 'edit'];
                     }
@@ -1462,7 +1462,12 @@ class TaskController extends Controller
         $this->applyVisibilityScope($query, $user);
         $this->applyCommonFilters($query, $request, $user);
 
-        $query->whereNull('parent_task_id');
+        // Pada mode "Tugas Saya" atau filter pengguna tertentu, tampilkan juga subtask yang PIC-nya adalah user tersebut
+        $filteringSpecificUser = $request->boolean('my_tasks')
+            || ($request->filled('user_id') && $request->input('user_id') !== 'all');
+        if (!$filteringSpecificUser) {
+            $query->whereNull('parent_task_id');
+        }
 
         if ($request->filled('search')) {
             $searchTerm = $request->search;

@@ -442,7 +442,16 @@ export default function HomePage({
                       <div className="min-w-0">
                         <p className="text-[13px] font-semibold text-[#202B28] truncate">{proj.name}</p>
                         <p className="text-[11px] text-[#7B8984]">
-                          {proj.tasks_count ?? 0} tugas aktif
+                          {(() => {
+                            const activeCnt = proj.active_tasks_count ?? 0
+                            const totalCnt = proj.tasks_count ?? 0
+                            const doneCnt = proj.completed_tasks_count ?? 0
+                            if (totalCnt === 0) return "Belum ada tugas"
+                            if (activeCnt === 0) return `Semua selesai (${doneCnt}/${totalCnt})`
+                            return doneCnt > 0
+                              ? `${activeCnt} tugas aktif · ${doneCnt} selesai`
+                              : `${activeCnt} tugas aktif`
+                          })()}
                         </p>
                       </div>
                     </button>

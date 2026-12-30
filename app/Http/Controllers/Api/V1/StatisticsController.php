@@ -15,6 +15,38 @@ use Carbon\CarbonPeriod;
 
 class StatisticsController extends Controller
 {
+    /**
+     * Filter hanya tugas leaf (tanpa subtask aktif) agar tugas induk tidak terhitung ganda dengan subtask-nya.
+     */
+    private function applyLeafTasksOnly(Builder $query): Builder
+    {
+        return $query->whereNotIn('id', function ($sub) {
+            $sub->select('parent_task_id')
+                ->from('tasks')
+                ->whereNull('deleted_at')
+                ->whereNotNull('parent_task_id');
+        });
+    }
+
+    /**
+     * Atribusi kepemilikan tugas yang adil & konsisten dengan Beranda + KPI:
+     * 1. Jika ada PIC (assignee_id), hanya jatuh ke PIC utama (bukan kolaborator).
+     * 2. Jika belum ada PIC, jatuh ke kolaborator berizin 'edit' atau pembuat tugas.
+     */
+    private function applyUserOwnershipScope(Builder $query, int $targetUserId): Builder
+    {
+        return $query->where(function (Builder $q) use ($targetUserId) {
+            $q->where('assignee_id', $targetUserId)
+              ->orWhere(function (Builder $sub) use ($targetUserId) {
+                  $sub->whereNull('assignee_id')
+                      ->where(function (Builder $inner) use ($targetUserId) {
+                          $inner->where('user_id', $targetUserId)
+                                ->orWhereHas('collaborators', fn(Builder $c) => $c->where('users.id', $targetUserId)->where('task_user.permission', 'edit'));
+                      });
+              });
+        });
+    }
+
     public function index(Request $request)
     {
         $user = $request->user();
@@ -40,21 +72,14 @@ class StatisticsController extends Controller
             $startDate = $endDate->copy()->subDays(29)->startOfDay();
         }
 
-        $baseQuery = Task::query();
+        // Gunakan hanya leaf tasks agar angka Ringkasan, Grafik, Output Bobot, & Tabel KPI 100% sinkron
+        $baseQuery = $this->applyLeafTasksOnly(Task::query());
         $selectedUserId = $canViewAll ? $request->input('user_id') : null;
 
         if ($canViewAll && $selectedUserId) {
-            $baseQuery->where(function ($q) use ($selectedUserId) {
-                $q->where('assignee_id', $selectedUserId)
-                  ->orWhere('user_id', $selectedUserId)
-                  ->orWhereHas('collaborators', fn($subQ) => $subQ->where('users.id', $selectedUserId));
-            });
+            $this->applyUserOwnershipScope($baseQuery, (int) $selectedUserId);
         } elseif (!$canViewAll) {
-            $baseQuery->where(function ($q) use ($user) {
-                $q->where('assignee_id', $user->id)
-                  ->orWhere('user_id', $user->id)
-                  ->orWhereHas('collaborators', fn($subQ) => $subQ->where('users.id', $user->id));
-            });
+            $this->applyUserOwnershipScope($baseQuery, (int) $user->id);
         }
 
         $individualMoodData = null;
@@ -304,72 +329,80 @@ class StatisticsController extends Controller
 
     private function getPerformanceData(Carbon $startDate, Carbon $endDate, ?string $selectedUserId): Collection
     {
-        $usersQuery = User::query();
-
+        $usersQuery = User::select(['id', 'name', 'role']);
         if ($selectedUserId) {
             $usersQuery->where('id', $selectedUserId);
-        } else {
-            $usersQuery->whereIn('role', ['employee', 'semi_admin']);
+        }
+        $users = $usersQuery->get();
+        if ($users->isEmpty()) {
+            return collect();
         }
 
-        $users = $usersQuery->get();
+        $userIdSet = $users->pluck('id')->flip();
         $now = now();
 
-        // Hitung seluruh tugas (termasuk yang sudah diarsipkan) agar histori performa karyawan tidak hilang
-        return $users->map(function ($user) use ($startDate, $endDate, $now) {
-            $tasksInPeriod = Task::query()
-                ->where(function (Builder $periodQ) use ($startDate, $endDate) {
-                    $periodQ->whereBetween('created_at', [$startDate, $endDate])
-                        ->orWhereBetween('completed_at', [$startDate, $endDate])
-                        ->orWhereBetween('due_date', [$startDate, $endDate]);
-                })
-                ->where(function (Builder $q) use ($user) {
-                    $q->where('assignee_id', $user->id)
-                      ->orWhere(function (Builder $sub) use ($user) {
-                          $sub->whereNull('assignee_id')
-                              ->where(function (Builder $inner) use ($user) {
-                                  $inner->where('user_id', $user->id)
-                                        ->orWhereHas('collaborators', fn($c) => $c->where('users.id', $user->id)->where('task_user.permission', 'edit'));
-                              });
-                      });
-                })
-                ->select(['id', 'status', 'review_status', 'due_date', 'submitted_at', 'completed_at', 'archived_at', 'updated_at'])
-                ->get();
+        // 1 query tunggal (tanpa N+1) khusus leaf tasks agar 100% sinkron dengan Tabel KPI & tidak terhitung ganda
+        $leafTasks = $this->applyLeafTasksOnly(Task::query())
+            ->where(function (Builder $periodQ) use ($startDate, $endDate) {
+                $periodQ->whereBetween('created_at', [$startDate, $endDate])
+                    ->orWhereBetween('completed_at', [$startDate, $endDate])
+                    ->orWhereBetween('due_date', [$startDate, $endDate]);
+            })
+            ->with(['collaborators' => fn($q) => $q->wherePivot('permission', 'edit')->select('users.id')])
+            ->get(['id', 'user_id', 'assignee_id', 'status', 'review_status', 'due_date', 'submitted_at', 'completed_at', 'archived_at']);
 
-            $completed = $tasksInPeriod->where('status', 'completed')->count();
-            $cancelled = $tasksInPeriod->where('status', 'cancelled')->count();
-            $overdue = $tasksInPeriod
-                ->whereNull('archived_at')
-                ->whereNotIn('status', ['completed', 'cancelled'])
-                ->filter(function ($t) use ($now) {
-                    if (!$t->due_date || !$t->due_date->lt($now)) {
-                        return false;
-                    }
-                    // Jika sudah diajukan review sebelum tenggat, tidak dihitung terlambat
-                    if ($t->review_status === 'pending_review' && $t->submitted_at && $t->submitted_at->lte($t->due_date)) {
-                        return false;
-                    }
-                    return true;
-                })
-                ->count();
-            $inProgressOnTime = $tasksInPeriod
-                ->where('status', 'in_progress')
-                ->filter(fn($t) => !$t->due_date || $t->due_date->gte($now) || ($t->review_status === 'pending_review' && $t->submitted_at && $t->submitted_at->lte($t->due_date)))
-                ->count();
-            $notStartedOnTime = $tasksInPeriod
-                ->where('status', 'not_started')
-                ->filter(fn($t) => !$t->due_date || $t->due_date->gte($now))
-                ->count();
-
-            return [
-                'name' => $user->name,
-                'Selesai' => $completed,
-                'Dikerjakan' => $inProgressOnTime,
-                'Belum Dimulai' => $notStartedOnTime,
-                'Terlambat' => $overdue,
-                'Dibatalkan' => $cancelled,
+        $buckets = [];
+        foreach ($users as $u) {
+            $buckets[$u->id] = [
+                'Selesai' => 0,
+                'Dikerjakan' => 0,
+                'Belum Dimulai' => 0,
+                'Terlambat' => 0,
+                'Dibatalkan' => 0,
             ];
-        });
+        }
+
+        foreach ($leafTasks as $t) {
+            if ($t->assignee_id) {
+                $ownerIds = [$t->assignee_id];
+            } else {
+                $editorIds = $t->collaborators->pluck('id')->all();
+                $ownerIds = !empty($editorIds) ? $editorIds : [$t->user_id];
+            }
+
+            $submittedOnTime = $t->review_status === 'pending_review'
+                && $t->submitted_at
+                && (!$t->due_date || $t->submitted_at->lte($t->due_date));
+            $isOverdue = is_null($t->archived_at)
+                && !in_array($t->status, ['completed', 'cancelled'], true)
+                && $t->due_date
+                && $t->due_date->lt($now)
+                && !$submittedOnTime;
+
+            foreach ($ownerIds as $uid) {
+                if (!$userIdSet->has($uid)) {
+                    continue;
+                }
+                if ($t->status === 'completed') {
+                    $buckets[$uid]['Selesai']++;
+                } elseif ($t->status === 'cancelled') {
+                    $buckets[$uid]['Dibatalkan']++;
+                } elseif ($isOverdue) {
+                    $buckets[$uid]['Terlambat']++;
+                } elseif ($t->status === 'in_progress') {
+                    $buckets[$uid]['Dikerjakan']++;
+                } else {
+                    $buckets[$uid]['Belum Dimulai']++;
+                }
+            }
+        }
+
+        return $users->filter(function ($u) use ($buckets, $selectedUserId) {
+            if ($selectedUserId || $u->role !== 'admin') {
+                return true;
+            }
+            return array_sum($buckets[$u->id]) > 0;
+        })->map(fn($u) => array_merge(['name' => $u->name], $buckets[$u->id]))->values();
     }
 
     private function getMoodTrendData($user, Carbon $startDate, Carbon $endDate, string $period): Collection

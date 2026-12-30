@@ -56,6 +56,8 @@ APP_ENV=local
 APP_DEBUG=true
 APP_URL=http://127.0.0.1:8000
 FRONTEND_URL=http://localhost:5173
+APP_LOCALE=id
+APP_TIMEZONE=Asia/Jakarta
 
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
@@ -122,6 +124,10 @@ Buka **2 terminal terpisah**:
 ```bash
 php artisan serve --host=127.0.0.1 --port=8000
 ```
+> **Catatan Batas Upload > 2 MB di Lokal (WAMP/XAMPP):** Default `php.ini` bawaan WAMP/XAMPP sering membatasi `upload_max_filesize = 2M`, padahal Sela mendukung unggahan lampiran hingga **5 MB** dan Kop/Evidence MoM hingga **8 MB**. Ubah `upload_max_filesize = 10M` dan `post_max_size = 16M` pada `php.ini` Anda, atau jalankan server dev langsung dengan flag:
+> ```bash
+> cd public && php -d upload_max_filesize=10M -d post_max_size=16M -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
+> ```
 
 **Terminal 2 (Frontend React Vite):**
 ```bash
@@ -143,5 +149,6 @@ php artisan tasks:send-reminders
 - **Error `SQLSTATE[42000]: 1071 Specified key was too long`:** Pastikan `DB_ENGINE=InnoDB` di `.env` dan drop/recreate database sebelum menjalankan `php artisan migrate`.
 - **Error `419` / CORS saat login:** Pastikan `FRONTEND_URL=http://localhost:5173` di `.env` backend dan `VITE_API_BASE_URL=http://127.0.0.1:8000/api` di `taskwise-client/.env`, lalu jalankan `php artisan config:clear`.
 - **Gambar Evidence, Kop A4, atau foto profil tidak tampil:** Pastikan `php artisan storage:link` sudah dijalankan, `APP_URL=http://127.0.0.1:8000`, dan ekstensi PHP `gd` & `fileinfo` aktif di `php.ini`.
+- **Error `The file failed to upload` saat unggah PDF/gambar > 2 MB:** Naikkan `upload_max_filesize = 10M` dan `post_max_size = 16M` di `php.ini` (file `public/.user.ini` dan `public/.htaccess` sudah disiapkan otomatis untuk Apache/PHP-FPM).
 - **Backup `.ZIP` tidak muncul:** Aktifkan ekstensi `extension=zip` di `php.ini` (backup `.SQL` tetap berfungsi meski tanpa ekstensi `zip`).
 - **Error `php` atau `composer` tidak dikenal di Windows:** Tambahkan folder PHP (misalnya `C:\wamp64\bin\php\php8.3.x`) ke Environment Variables `PATH`.

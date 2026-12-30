@@ -13,9 +13,9 @@ Keuntungan arsitektur ini: bebas masalah CORS, gambar Kop A4/Evidence & ekspor P
 ## 2. Prasyarat Server
 
 - Ubuntu 22.04 / 24.04 (atau distro Linux lain)
-- **PHP 8.2 / 8.3 FPM** + ekstensi wajib & rekomendasi:
+- **PHP 8.2 / 8.3 / 8.4 FPM** + ekstensi wajib & rekomendasi:
   `php-mysql`, `php-mbstring`, `php-xml`, `php-curl`, `php-gd`, `php-zip`, `php-bcmath`, `php-intl`
-  *(Ekstensi `php-gd` wajib untuk sanitasi/re-encoding keamanan upload gambar, dan `php-zip` dibutuhkan untuk fitur Backup Penuh `.ZIP` beserta media.)*
+  *(Ekstensi `php-gd` wajib untuk sanitasi/re-encoding keamanan upload gambar, dan `php-zip` dibutuhkan untuk fitur Backup Penuh `.ZIP` beserta media. Pastikan pula `upload_max_filesize = 10M` dan `post_max_size = 16M` pada `php.ini` FPM agar unggahan lampiran 5 MB dan Kop/Evidence MoM 8 MB berjalan lancar; file `public/.user.ini` dan `public/.htaccess` sudah disertakan di repository.)*
 - **Composer 2**
 - **Node.js 20 LTS & NPM** (untuk build frontend)
 - **MySQL 8.0+** (InnoDB)

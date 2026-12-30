@@ -30,9 +30,15 @@ Dirancang untuk pemakaian tim lintas divisi (Executive, Management, IT, HR, Acco
 - **Template Proyek & Duplikasi:** Simpan proyek sebagai template, duplikat proyek/tugas (beserta subtask-nya), atau gunakan **4 Template Siap Pakai** (Onboarding HR, Pengadaan GA, Produksi Creative, Tutup Buku Accounting).
 - **Custom Fields per Proyek & Milestone:** Tambahkan kolom data khusus (Teks, Angka, Pilihan, Tanggal) sesuai kebutuhan divisi, serta penanda **Milestone** (ikon berlian) di Timeline dan kartu.
 
-### 2. Empat Tampilan Kerja & Kontrol Eksekusi Enterprise
+### 2. Empat Tampilan Kerja, Pembuatan Tugas Lengkap, & Kontrol Eksekusi Enterprise
+- **Pembuatan Tugas Setara Asana & Trello:**
+  - **Template Tugas Satuan (*Task Templates*):** Tersedia 4 template tugas siap pakai (Pengajuan SPH Vendor, Permintaan Desain Creative, Onboarding HR, Audit IT/Site) untuk mengisi otomatis judul, deskripsi terformat, bobot poin, aturan review, dan checklist subtask dalam 1 klik, serta tombol *Simpan sebagai Template* untuk kebutuhan tim.
+  - **Upload Lampiran Langsung Saat Membuat Tugas:** Area *Drag & Drop* multi-file (PDF, DOCX, XLSX, PNG, JPG hingga 5 MB/file) dengan preview thumbnail dan tautan dokumen langsung sebelum klik simpan.
+  - **Checklist / Subtask Awal Atomik & Dependensi Langsung:** Tambahkan beberapa subtask awal (plus PIC masing-masing) dan tugas prasyarat (*Blocked By*) langsung saat membuat tugas dalam 1 transaksi database.
+  - **Rich Text Editor (TipTap + DOMPurify):** Deskripsi tugas mendukung format tebal, miring, coret, daftar poin, daftar bernomor, dan kutipan yang tersanitasi aman dari XSS.
+  - **Smart Filter PIC & Induk Tugas per Proyek:** Dropdown PIC memprioritaskan anggota proyek terpilih di bagian atas (`optgroup`), dan daftar Induk Tugas/Prasyarat tersaring otomatis sesuai proyek.
 - **Daftar (*List View*) + Bulk Actions:** Kelompokkan tugas per bagian, tambah tugas cepat secara inline, dan centang beberapa tugas sekaligus untuk mengubah PIC, pindah proyek, prioritas, arsip, atau hapus massal.
-- **Papan (*Board View*):** Drag-and-drop antar kolom maupun reordering urutan kartu yang tersimpan permanen di database.
+- **Papan (*Board View*) + Card Cover:** Drag-and-drop antar kolom maupun reordering urutan kartu yang tersimpan permanen di database, lengkap dengan **Card Cover thumbnail** otomatis dari lampiran gambar pertama dan badge jumlah lampiran ala Trello.
 - **Timeline Interaktif (*Gantt*):** Geser badan bar atau tarik tepi kiri/kanan bar untuk menjadwalkan ulang `Tanggal Mulai` dan `Tenggat` langsung di layar.
 - **Kalender Tugas:** Pantau seluruh tenggat kerja dalam tampilan kalender bulanan.
 - **Panel Detail Samping (*Slide-Over Drawer*):** Edit inline, checklist subtask cepat, lampiran file & tautan, komentar berantai dengan `@mention`, dan riwayat aktivitas.
@@ -56,7 +62,7 @@ Dirancang untuk pemakaian tim lintas divisi (Executive, Management, IT, HR, Acco
 - **Latihan Mengetik (*Typing Exercise*):** Latihan kecepatan mengetik korporat (Indonesia, Inggris, Angka) dengan skor WPM, akurasi, dan rekor pribadi.
 
 ### 4. Pelaporan, KPI Korporat, & Ekspor Data
-- **Mesin KPI Korporat:** Menilai kinerja berdasarkan **Bobot Tugas (Poin)**, ketepatan waktu bertingkat (`submitted_at` / `completed_at`), faktor revisi, dan tetap menyimpan histori tugas yang diarsipkan. Tugas aktif yang masih *on-track* tidak memotong skor KPI.
+- **Mesin KPI Korporat & Grafik Lengkap Semua Anggota:** Menilai kinerja berdasarkan **Bobot Tugas (Poin)**, ketepatan waktu bertingkat (`submitted_at` / `completed_at` dalam zona waktu `Asia/Jakarta`), faktor revisi, dan tetap menyimpan histori tugas yang diarsipkan. Grafik *Skor Efisiensi KPI per Anggota* dan *Beban Kerja per Anggota Tim* menggunakan layout horizontal dinamis yang menampilkan **seluruh anggota tim tanpa terpotong**. Tugas aktif yang masih *on-track* tidak memotong skor KPI.
 - **Ekspor Laporan:** Unduh **Daftar Tugas** maupun **Rekap KPI Bulanan** dalam format **CSV (siap buka di Microsoft Excel)** serta fitur **Cetak / Simpan PDF** siap rapat.
 - **Kotak Masuk (*Inbox*), Pengumuman Fleksibel, & Pengingat Otomatis:** Notifikasi terpusat untuk penugasan, review, revisi, `@mention`, keluhan, serta **Pengumuman Tim** yang bisa dikirim ke **Semua Pengguna** atau **Penerima Tertentu** saja (otomatis masuk ke tab Pengumuman di Kotak Masuk penerima), ditambah scheduler pengingat H-1 dan keterlambatan (`php artisan tasks:send-reminders`).
 
@@ -70,10 +76,11 @@ Dirancang untuk pemakaian tim lintas divisi (Executive, Management, IT, HR, Acco
 - **Pengaturan Ruang Kerja & 6 Tema Warna:** Setiap pengguna dapat memilih tema tampilan (*Sela Forest*, *Ocean Executive*, *Slate Charcoal*, *Terracotta Warm*, *Plum Studio*, *Teal Calm*), halaman awal, kepadatan baris, ukuran teks, mode hemat animasi, suara timer, serta melihat hak akses akun secara transparan.
 - **16 Pilihan Avatar Ilustrasi Lucu:** Pengguna dapat memasang salah satu dari 16 karakter ilustrasi bawaan Sela di halaman Profil (100% lokal/offline) atau mengunggah foto sendiri.
 
-## Optimasi Performa
+## Optimasi Performa & Integritas Data
 - **Code Splitting (`React.lazy` + Vite `manualChunks`):** Seluruh halaman dan pustaka berat (`Three.js`, `Recharts`, `TipTap`, `@dnd-kit`, `jsPDF` + `html-to-image`) dimuat secara *lazy* hanya saat dibutuhkan.
-- **Zero N+1 & MySQL Composite Indexes:** Cache peran proyek per request di `TaskPolicy` dan composite index pada `tasks`, `app_notifications`, `system_logs`, dan `complaints`.
-- **Silent Background Sync & Debounced Search:** Polling ringan (`/v1/notifications/unread-count`), pencarian debounced `350ms`, dan tail log server hemat memori (`96 KB`).
+- **Zero N+1, Composite Indexes, & Schema Hygiene:** Cache peran proyek per request di `TaskPolicy`, composite index pada `tasks`, `task_activities`, `task_comments`, `announcements`, `task_templates`, `app_notifications`, `system_logs`, dan `complaints`, kolom `task_activities.description` bertipe `TEXT`, serta penyeragaman kolom waktu KPI `DATETIME` (WIB `Asia/Jakarta`).
+- **Transaksi Atomik & Anti-Refetch SPA:** Pembuatan/edit tugas + subtask awal + kolaborator dan auto-spawn tugas berulang dibungkus `DB::transaction()` (dengan kunci atomik & notifikasi `DB::afterCommit`), sementara sidebar SPA tidak lagi melakukan refetch metadata berulang saat berpindah tab.
+- **Silent Background Sync & Debounced Search:** Polling ringan (`/v1/notifications/unread-count`), pencarian debounced `350ms`, dropdown induk tugas ultra-ringan, dan tail log server hemat memori (`96 KB`).
 
 ## Dokumentasi Lengkap
 

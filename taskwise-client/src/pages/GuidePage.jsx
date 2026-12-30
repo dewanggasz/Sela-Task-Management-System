@@ -74,8 +74,8 @@ const GUIDE_SECTIONS = [
         body: "Menampilkan tugas terkelompok per bagian/kolom layaknya spreadsheet. Centang beberapa tugas sekaligus untuk mengubah PIC, memindahkan proyek, mengganti prioritas, mengarsipkan, atau menghapus secara massal lewat bar bawah. Tersedia pula tombol Export CSV untuk membuka daftar tugas di Excel.",
       },
       {
-        heading: "Papan (Board View)",
-        body: "Tampilan kartu Kanban untuk memantau alur kerja secara visual. Klik '+ Tambah tugas' di bagian bawah kolom mana pun untuk input cepat.",
+        heading: "Papan (Board View) & Cover Gambar Kartu",
+        body: "Tampilan kartu Kanban untuk memantau alur kerja secara visual. Lampiran gambar pertama pada tugas otomatis tampil sebagai Card Cover thumbnail di atas kartu beserta jumlah lampirannya. Klik '+ Tambah tugas' di bagian bawah kolom mana pun untuk input cepat.",
       },
       {
         heading: "Timeline Interaktif (Gantt) & Milestone",
@@ -95,8 +95,12 @@ const GUIDE_SECTIONS = [
     summary: "Mengedit tugas langsung di panel samping kanan tanpa membuka popup berulang.",
     steps: [
       {
+        heading: "Membuat Tugas Lengkap: Template, Upload Langsung, Subtask Awal, & Rich Text",
+        body: "Saat membuka form '+ Buat Tugas', Anda bisa memilih Template Tugas Satuan (seperti Pengajuan SPH Vendor, Permintaan Desain, Onboarding HR, atau Audit Rutin IT/Site) maupun menyimpan isian Anda menjadi template tim baru. Anda juga bisa menulis deskripsi berformat (tebal, daftar poin, bernomor, kutipan), menambahkan daftar Subtask awal & Tugas Prasyarat, memilih PIC dengan pengelompokan otomatis anggota proyek, serta langsung menyeret/mengunggah file PDF, DOCX, atau gambar sebelum menekan 'Buat Tugas'.",
+      },
+      {
         heading: "Panel Samping Kanan (Slide-Over Drawer) & Kunci Jadwal",
-        body: "Klik judul tugas di tampilan mana pun untuk membuka panel detail di sisi kanan. Judul, deskripsi, PIC, proyek, prioritas, dan label dapat diubah langsung di tempat. Untuk menjaga keadilan KPI, Tanggal Mulai, Tenggat, Bobot Tugas (Poin), dan aturan Review hanya dapat diubah oleh pembuat tugas, Project Admin, atau Admin.",
+        body: "Klik judul tugas di tampilan mana pun untuk membuka panel detail di sisi kanan. Judul, deskripsi Rich Text, PIC, proyek, prioritas, dan label dapat diubah langsung di tempat. Untuk menjaga keadilan KPI, Tanggal Mulai, Tenggat, Bobot Tugas (Poin), dan aturan Review hanya dapat diubah oleh pembuat tugas, Project Admin, atau Admin.",
       },
       {
         heading: "Alur Review & Persetujuan Hasil Kerja",
@@ -241,8 +245,8 @@ const GUIDE_SECTIONS = [
         body: "Skor KPI dan Distribusi Beban Kerja hanya dihitung untuk PIC yang ditunjuk (atau kolaborator dengan izin Edit jika PIC belum diisi). Kolaborator dengan izin Lihat atau Komentar tidak terkena dampak penalti KPI.",
       },
       {
-        heading: "Filter Periode, Export Excel (CSV), & Cetak PDF",
-        body: "Pengguna yang memiliki izin 'Lihat Analisis KPI Semua User' dapat memfilter laporan berdasarkan 7 Hari, 30 Hari, 90 Hari, Tahun Ini, rentang Custom, memilih anggota tim tertentu, lalu menekan tombol 'Export Excel (CSV)' atau 'Cetak / PDF' untuk laporan evaluasi bulanan.",
+        heading: "Filter Periode, Grafik Lengkap Semua Anggota, Export Excel (CSV), & Cetak PDF",
+        body: "Pengguna yang memiliki izin 'Lihat Analisis KPI Semua User' dapat memantau grafik Skor Efisiensi KPI dan Beban Kerja seluruh anggota tim secara lengkap dalam layout horizontal tanpa terpotong, memfilter berdasarkan 7 Hari, 30 Hari, 90 Hari, Tahun Ini, atau rentang Custom, lalu menekan 'Export Excel (CSV)' atau 'Cetak / PDF' untuk bahan evaluasi rapat.",
       },
     ],
   },

@@ -108,7 +108,8 @@ $$\text{Skor KPI} = \text{clamp}\left(0,\; 100,\; \frac{\sum (\text{Bobot} \time
 - **Pengguna & Hak Akses:** `GET /v1/permissions/catalog`, `GET/POST/PUT/DELETE /v1/users`, `PUT /v1/users/{user}/permissions`, `POST /v1/users/{user}/reset-password`
 - **Beranda:** `GET /v1/home`
 - **Proyek & Template:** `GET/POST/PUT/DELETE /v1/projects`, `POST /projects/{id}/favorite`, `POST /projects/{id}/clone`, `POST /projects/{id}/columns/reorder`, `POST/DELETE /projects/{id}/custom-fields`
-- **Tugas & Workflow:** `GET /tasks/board`, `GET /tasks/calendar`, `POST /tasks/reorder`, `POST /tasks/bulk`, `POST /tasks/{id}/duplicate`, `POST /tasks/{id}/submit-review`, `POST /tasks/{id}/review`, `POST/DELETE /tasks/{id}/dependencies`, `POST /tasks/{id}/archive`, `GET /tasks/trashed`, `POST /tasks/{id}/restore`
+- **Tugas & Workflow:** `GET/POST/PUT/DELETE /v1/tasks` (mendukung `initial_subtasks` & `dependency_ids` saat pembuatan + deskripsi Rich Text), `GET /tasks/board` (termasuk `cover_image_url` & `attachment_count`), `GET /tasks/calendar`, `POST /tasks/reorder`, `POST /tasks/bulk`, `POST /tasks/{id}/duplicate`, `POST /tasks/{id}/submit-review`, `POST /tasks/{id}/review`, `POST/DELETE /tasks/{id}/dependencies`, `POST /tasks/{id}/archive`, `GET /tasks/trashed`, `POST /tasks/{id}/restore`
+- **Template Tugas Satuan:** `GET/POST /v1/task-templates`, `DELETE /v1/task-templates/{taskTemplate}`
 - **Tools & MoM A4:** `/tools/whiteboards/*`, `/tools/letterheads/*`, `/tools/meeting-notes/*`, `POST /tools/meeting-notes/{id}/evidence`, `GET /tools/mom/ai-models`, `POST /tools/mom/generate-ai`
 - **Keluhan Pengguna:** `GET/POST /v1/complaints`, `PUT /v1/complaints/{id}/respond`, `DELETE /v1/complaints/{id}`
 - **Kontrol Admin (Log & Backup):** `GET /v1/admin/logs`, `DELETE /v1/admin/logs/prune`, `GET /v1/admin/error-logs`, `GET/POST /v1/admin/backups`, `GET /v1/admin/backups/{filename}/download`, `DELETE /v1/admin/backups/{filename}`

@@ -16,6 +16,9 @@ import {
   reorderProjectColumns,
   exportTasksCsv,
   toggleProjectFavorite,
+  uploadAttachment,
+  addLinkAttachment,
+  resolveMediaUrl,
 } from "../services/api"
 import { hasPermission, loadCachedPreferences } from "../utils/userPreferences"
 import {
@@ -70,6 +73,7 @@ import {
   Download,
   Star,
   X,
+  Paperclip,
 } from "lucide-react"
 
 function useDebounce(value, delay) {
@@ -128,12 +132,30 @@ const AsanaBoardCard = React.forwardRef(
       <div
         ref={ref}
         style={style}
-        className={`group bg-white rounded-xl border p-3.5 transition-colors select-none ${
+        className={`group bg-white rounded-xl border overflow-hidden transition-colors select-none ${
           isDragging
             ? "border-[#1F4D3A] shadow-[0_8px_24px_rgba(31,77,58,0.14)]"
             : "border-[#E5E1D6] hover:border-[#A7C4B2]"
         }`}
       >
+        {/* Card Cover Image (Trello-style visual thumbnail untuk gambar lampiran pertama) */}
+        {task.cover_image_url && (
+          <button
+            type="button"
+            onClick={() => onSelect(task)}
+            className="block w-full h-28 bg-[#FAF9F5] border-b border-[#EFECE3] overflow-hidden"
+            aria-label={`Lihat cover ${task.title}`}
+          >
+            <img
+              src={resolveMediaUrl(task.cover_image_url)}
+              alt={`Cover ${task.title}`}
+              loading="lazy"
+              className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
+            />
+          </button>
+        )}
+
+        <div className="p-3.5">
         {/* Top Row: Title + Circular Checkmark + Drag Handle */}
         <div className="flex items-start gap-2">
           <button
@@ -247,6 +269,12 @@ const AsanaBoardCard = React.forwardRef(
           </div>
 
           <div className="flex items-center gap-2 text-xs text-[#6d6e6f]">
+            {(task.attachment_count || 0) > 0 && (
+              <span className="inline-flex items-center gap-0.5 text-[#5A6863]" title={`${task.attachment_count} lampiran`}>
+                <Paperclip className="w-3 h-3" />
+                {task.attachment_count}
+              </span>
+            )}
             {totalSub > 0 && (
               <span
                 className={`inline-flex items-center gap-1 ${doneSub === totalSub ? "text-[#1F4D3A] font-medium" : ""}`}
@@ -262,6 +290,7 @@ const AsanaBoardCard = React.forwardRef(
               </span>
             )}
           </div>
+        </div>
         </div>
       </div>
     )
@@ -1027,11 +1056,38 @@ export default function TasksPage({
     }
   }
 
-  const handleFormSubmit = async (taskData) => {
+  const handleFormSubmit = async (taskData, extras = {}) => {
     if (editingTask) {
       await updateTask(editingTask.id, taskData)
     } else {
-      await createTask(taskData)
+      const res = await createTask(taskData)
+      const createdId = res?.data?.data?.id
+      const queuedFiles = extras?.queuedFiles || []
+      const queuedLinks = extras?.queuedLinks || []
+
+      if (createdId && (queuedFiles.length > 0 || queuedLinks.length > 0)) {
+        const failedNames = []
+        for (let i = 0; i < queuedFiles.length; i++) {
+          if (extras.onUploadProgress) {
+            extras.onUploadProgress(`Mengunggah lampiran (${i + 1}/${queuedFiles.length})...`)
+          }
+          try {
+            await uploadAttachment(createdId, queuedFiles[i])
+          } catch {
+            failedNames.push(queuedFiles[i].name)
+          }
+        }
+        for (const url of queuedLinks) {
+          try {
+            await addLinkAttachment(createdId, url)
+          } catch {
+            failedNames.push(url)
+          }
+        }
+        if (failedNames.length > 0) {
+          setBannerError(`Tugas berhasil dibuat, namun sebagian lampiran gagal diunggah: ${failedNames.join(", ")}`)
+        }
+      }
     }
     setIsFormModalOpen(false)
     setEditingTask(null)

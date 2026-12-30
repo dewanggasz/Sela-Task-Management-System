@@ -243,7 +243,7 @@ class TaskController extends Controller
             'labels',
             'project',
             'column',
-            'attachments',
+            'attachments.user:id,name',
             'parent',
             'dependencies:id,title,status,due_date',
             'dependents:id,title,status',
@@ -496,7 +496,7 @@ class TaskController extends Controller
 
         $validated = $request->validate([
             'title' => 'required|string|max:255',
-            'description' => 'nullable|string',
+            'description' => 'nullable|string|max:20000',
             'status' => ['sometimes', 'required', Rule::in(['not_started', 'in_progress', 'completed', 'cancelled'])],
             'requires_approval' => 'sometimes|boolean',
             'start_date' => 'nullable|date',
@@ -529,6 +529,12 @@ class TaskController extends Controller
             'collaborators' => 'sometimes|array',
             'collaborators.*.user_id' => 'required|exists:users,id',
             'collaborators.*.permission' => ['required', Rule::in(['edit', 'view', 'comment'])],
+            'initial_subtasks' => 'sometimes|array|max:30',
+            'initial_subtasks.*.title' => 'required|string|max:255',
+            'initial_subtasks.*.assignee_id' => 'nullable|integer|exists:users,id',
+            'initial_subtasks.*.due_date' => 'nullable|date',
+            'dependency_ids' => 'sometimes|array|max:20',
+            'dependency_ids.*' => 'integer|exists:tasks,id',
         ]);
 
         /** @var \App\Models\User $user */
@@ -602,6 +608,49 @@ class TaskController extends Controller
             }
             $syncData = $collaboratorsData->mapWithKeys(fn($item) => [$item['user_id'] => ['permission' => $item['permission']]])->all();
             $task->collaborators()->sync($syncData);
+
+            // Buat Subtask / Checklist awal secara atomik dalam 1 transaksi (jika bukan subtask)
+            if (!$task->parent_task_id && !empty($validated['initial_subtasks'])) {
+                foreach ($validated['initial_subtasks'] as $idx => $subItem) {
+                    $subTitle = trim((string) ($subItem['title'] ?? ''));
+                    if ($subTitle === '') {
+                        continue;
+                    }
+                    $subAssigneeId = !empty($subItem['assignee_id']) ? (int) $subItem['assignee_id'] : $task->assignee_id;
+                    $subTask = $user->createdTasks()->create([
+                        'title' => $subTitle,
+                        'status' => 'not_started',
+                        'priority' => $task->priority,
+                        'project_id' => $task->project_id,
+                        'parent_task_id' => $task->id,
+                        'assignee_id' => $subAssigneeId,
+                        'due_date' => $this->normalizeAppDateTime($subItem['due_date'] ?? null),
+                        'position' => $idx,
+                    ]);
+                    $subCollab = $syncData;
+                    if ($subAssigneeId) {
+                        $subCollab[$subAssigneeId] = ['permission' => 'edit'];
+                    }
+                    $subTask->collaborators()->sync($subCollab);
+                }
+            }
+
+            // Hubungkan Tugas Prasyarat (Dependencies) langsung saat pembuatan dengan validasi hak view
+            if (!empty($validated['dependency_ids'])) {
+                $depIds = array_values(array_unique(array_map('intval', $validated['dependency_ids'])));
+                $depTasks = Task::whereIn('id', $depIds)->get();
+                $allowedDepIds = [];
+                foreach ($depTasks as $depTask) {
+                    if ($depTask->id === $task->id) {
+                        continue;
+                    }
+                    $this->authorize('view', $depTask);
+                    $allowedDepIds[] = $depTask->id;
+                }
+                if (!empty($allowedDepIds)) {
+                    $task->dependencies()->syncWithoutDetaching($allowedDepIds);
+                }
+            }
 
             if ($task->assignee_id) {
                 $this->notifyUsers(
@@ -1405,6 +1454,7 @@ class TaskController extends Controller
             'labels',
             'project',
             'column',
+            'attachments' => fn($q) => $q->select(['id', 'task_id', 'type', 'path', 'original_name', 'url', 'created_at'])->orderBy('id'),
             'dependencies:id,title,status,due_date',
             'customFieldValues.customField',
             'children',

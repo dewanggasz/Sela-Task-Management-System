@@ -269,3 +269,9 @@ export const downloadAdminBackup = (filename) =>
     apiClient.get(`/v1/admin/backups/${encodeURIComponent(filename)}/download`, { responseType: 'blob' });
 export const deleteAdminBackup = (filename) =>
     apiClient.delete(`/v1/admin/backups/${encodeURIComponent(filename)}`);
+
+// --- TEMPLATE TUGAS SATUAN (TASK TEMPLATES) ---
+export const getTaskTemplates = (projectId = null) =>
+    apiClient.get('/v1/task-templates', { params: projectId ? { project_id: projectId } : {} });
+export const createTaskTemplate = (data) => apiClient.post('/v1/task-templates', data);
+export const deleteTaskTemplate = (id) => apiClient.delete(`/v1/task-templates/${id}`);

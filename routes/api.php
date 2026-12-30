@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\TaskController;
+use App\Http\Controllers\Api\V1\TaskTemplateController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\StatisticsController;
@@ -140,6 +141,11 @@ Route::middleware('auth:sanctum')->prefix('v1')->group(function () {
     Route::get('tasks/{task}/activities', [TaskController::class, 'activities']);
     Route::post('tasks/{task}/updates', [TaskController::class, 'postUpdate']);
     Route::apiResource('tasks', TaskController::class);
+
+    // Template Tugas Satuan (Task Templates)
+    Route::get('task-templates', [TaskTemplateController::class, 'index']);
+    Route::post('task-templates', [TaskTemplateController::class, 'store']);
+    Route::delete('task-templates/{taskTemplate}', [TaskTemplateController::class, 'destroy']);
 
     // Lampiran & Komentar
     Route::post('tasks/{task}/attachments', [TaskAttachmentController::class, 'store'])->middleware('throttle:uploads');

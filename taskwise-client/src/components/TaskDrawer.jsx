@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react"
 import gsap from "gsap"
 import ImageLightbox from "./ImageLightbox"
 import CommentSection from "./CommentSection"
+import TaskRichEditor, { formatTaskDescriptionHtml } from "./TaskRichEditor"
 import {
   getTask,
   getTaskActivities,
@@ -1012,25 +1013,31 @@ export default function TaskDrawer({
                   </div>
                 </div>
 
-                {/* Deskripsi */}
+                {/* Deskripsi (Rich Text + Sanitasi DOMPurify) */}
                 <div>
-                  <label htmlFor="drawer-desc" className="block text-xs font-semibold text-[#6d6e6f] mb-1.5">
+                  <span className="block text-xs font-semibold text-[#6d6e6f] mb-1.5">
                     Deskripsi
-                  </label>
-                  <textarea
-                    id="drawer-desc"
-                    rows={3}
-                    disabled={!canModify}
-                    value={descDraft}
-                    onChange={(e) => setDescDraft(e.target.value)}
-                    onBlur={() => {
-                      if (descDraft !== (task.description || "")) {
-                        patchTask({ description: descDraft })
-                      }
-                    }}
-                    placeholder="Tambahkan detail pekerjaan..."
-                    className="w-full px-3 py-2 rounded-lg border border-[#edeae9] hover:border-[#cfcbca] focus:border-[#4573d2] text-[13px] text-[#1e1f21] leading-relaxed focus:outline-none resize-y"
-                  />
+                  </span>
+                  {canModify ? (
+                    <TaskRichEditor
+                      value={descDraft}
+                      onChange={setDescDraft}
+                      onBlur={(latestHtml) => {
+                        if (latestHtml !== (task.description || "")) {
+                          patchTask({ description: latestHtml })
+                        }
+                      }}
+                      placeholder="Tambahkan detail pekerjaan..."
+                      minHeight="96px"
+                    />
+                  ) : task.description ? (
+                    <div
+                      className="prose prose-sm max-w-none px-3 py-2.5 rounded-lg border border-[#edeae9] bg-[#FAF9F5] text-[13px] text-[#202B28] leading-relaxed [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
+                      dangerouslySetInnerHTML={{ __html: formatTaskDescriptionHtml(task.description) }}
+                    />
+                  ) : (
+                    <p className="text-xs text-[#8b8c8e] italic">Tidak ada deskripsi.</p>
+                  )}
                 </div>
 
                 {/* Inline Subtasks Checklist (Asana signature!) */}

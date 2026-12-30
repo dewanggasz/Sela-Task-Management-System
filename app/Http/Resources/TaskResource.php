@@ -124,6 +124,11 @@ class TaskResource extends JsonResource
             }),
 
             'attachments' => TaskAttachmentResource::collection($this->whenLoaded('attachments')),
+            'cover_image_url' => $this->whenLoaded('attachments', function () {
+                $firstImg = $this->attachments->first(fn($att) => $att->type === 'image');
+                return $firstImg ? $firstImg->file_url : null;
+            }),
+            'attachment_count' => $this->whenLoaded('attachments', fn() => $this->attachments->count()),
 
             'parent' => $this->whenLoaded('parent', function () {
                 return $this->parent ? [
